@@ -1,276 +1,481 @@
 # Fundoo Notes Backend
 
-A backend application for a note-taking system inspired by Google Keep, developed using **Java and Spring Boot**.
+Fundoo Notes Backend is a Java Spring Boot REST API for a Google Keep-style note-taking application. It supports user registration, JWT authentication, notes, labels, search, reminders, password recovery, caching, messaging, and Excel import/export.
 
-This project is part of the Bridgelabz Java Backend training program. It is developed feature by feature using Git branches, with each feature implemented, tested, and integrated into the development branch.
-
-The project is divided into two parts, covering core Spring Boot backend development and advanced enterprise application concepts.
+This project is part of the Bridgelabz Java Backend training program. It is developed feature by feature with Git branches, tested independently, and integrated into `develop`. This README documents the backend implementation as integrated on `develop`; `main` is used for stable project documentation.
 
 ---
 
-## Project Overview
+## Main Features
 
-Fundoo Notes Backend provides REST APIs for user management, authentication, note management, labels, password recovery, exception handling, application logging, messaging, caching, batch processing, owner-scoped reminders, CORS-controlled frontend access, and advanced architecture integration.
+- User registration with validated request DTOs and BCrypt password hashing.
+- Stateless authentication with JSON Web Tokens (JWT) and Redis-backed logout blacklisting.
+- Owner-scoped note create, read, update, delete, pin, archive, trash, and restore operations.
+- Label creation, updates, deletion, and note-label associations.
+- Note search by optional keyword, label ID, and status.
+- Password recovery using one-time passwords (OTPs), email delivery, and Redis-backed throttling.
+- Centralized exception handling with a consistent JSON error response shape.
+- Request and service logging with Spring AOP and a web interceptor.
+- Asynchronous registration-email handling with JMS and an embedded ActiveMQ broker.
+- RabbitMQ reminder wake-ups with database-backed recovery polling.
+- Redis note caching and temporary OTP/token storage.
+- Spring Batch XLSX note import and Apache POI XLSX export.
+- Configurable, explicit-origin CORS with JWT-protected APIs.
+- Owner-scoped reminders validated in `Asia/Kolkata`.
 
-The application follows a layered architecture to maintain separation of concerns, readability, maintainability, and scalability.
-
-## Part 1 – Core Backend Development
-
-Part 1 consists of the following eight feature modules:
-
-| Feature | Feature Name | Description |
-|---|---|---|
-| 01 | Database Configuration | Configures database connectivity and Spring Data JPA integration. |
-| 02 | User Management | Implements user registration and user-related operations. |
-| 03 | Authentication & Security | Implements authentication, password encoding, JWT-based security, and secured endpoints. |
-| 04 | Note Management | Provides operations to create, retrieve, update, delete, pin, archive, trash, and restore notes. |
-| 05 | Label & Search Management | Supports label management and searching notes. |
-| 06 | Password Recovery | Implements the password recovery workflow. |
-| 07 | Global Exception Handling | Provides centralized exception handling and consistent error responses. |
-| 08 | Logging & Debugging | Implements request logging, service-level logging, exception logging, and logging configuration. |
-
-## Part 2 – Advanced Spring Boot Concepts
-
-Part 2 extends the application with messaging systems, caching, batch processing, aspect-oriented programming, frontend access control, reminders, and advanced architecture integration.
-
-It consists of the following ten feature modules:
-
-| Feature | Feature Name | Description |
-|---|---|---|
-| 09 | JMS Messaging | Introduces Java Message Service (JMS) for asynchronous communication using message producers and consumers. |
-| 10 | RabbitMQ Integration | Integrates RabbitMQ for message-based communication using exchanges, queues, bindings, and consumers. |
-| 11 | Redis Configuration & Integration | Integrates Redis for in-memory data storage, token management, and temporary data handling. |
-| 12 | Caching Implementation | Implements application-level caching to improve performance and reduce repeated database operations. |
-| 13 | Spring Batch & Excel Processing | Introduces batch processing for handling large datasets and Excel-based data import/export operations. |
-| 14 | Aspect-Oriented Programming (AOP) | Implements aspects, pointcuts, and advice for cross-cutting concerns such as logging, monitoring, and execution tracking. |
-| 15 | Advanced Architecture Integration | Integrates and verifies the advanced components, strengthens cross-feature communication, and explores Spring Cloud and distributed architecture concepts. |
-| 16 | CORS Configuration | Restricts browser access to the configured React frontend origin without weakening JWT protection. |
-| 17 | Reminder Integration | Adds owner-scoped note reminders with `Asia/Kolkata` validation, RabbitMQ wake-ups, and MySQL-backed recovery. |
-| 18 | Backend Improvements | Strengthens shared email sender configuration and JMS email reliability, improves password recovery and OTP email handling, and adds Spring Batch multipart file validation and error handling. |
-
-### Part 2 – Key Concepts
-
-- Asynchronous communication using JMS.
-- Message publishing and consumption using RabbitMQ.
-- Redis integration for temporary and frequently accessed data.
-- Cache management, eviction, and consistency.
-- Batch jobs and Excel processing workflows.
-- Cross-cutting concerns using Spring AOP.
-- Origin-based CORS configuration for the React frontend.
-- Owner-scoped reminders with RabbitMQ wake-ups and database-backed recovery.
-- Integration testing across multiple application components.
-- Spring Cloud concepts and advanced application architecture.
+---
 
 ## Technology Stack
 
-| Category | Technologies |
+Versions below are taken directly from `pom.xml` where an explicit version is present. Other Spring dependencies are managed by the Spring Boot parent.
+
+| Area | Technology / Version |
 |---|---|
-| Programming Language | Java 21 |
+| Language | Java 21 |
 | Framework | Spring Boot 4.1.2 |
-| Build Tool | Maven |
-| Database | MySQL |
-| Database Access | Spring Data JPA |
-| ORM | Hibernate |
+| Web | Spring MVC (`spring-boot-starter-webmvc`) |
 | Security | Spring Security |
-| Authentication | JSON Web Token (JWT) |
-| Password Security | Password Encoding |
+| Authentication | JJWT 0.13.0 |
+| Persistence | Spring Data JPA, Hibernate, MySQL Connector/J |
 | Validation | Jakarta Bean Validation |
-| Frontend Access | CORS |
-| Messaging | JMS, ActiveMQ, RabbitMQ |
-| Scheduling | Spring Scheduler |
-| In-memory Data Store | Redis |
-| Caching | Spring Cache |
-| Batch Processing | Spring Batch |
-| Excel Processing | Apache POI |
-| Aspect-Oriented Programming | Spring AOP |
-| Logging | SLF4J and Logback |
-| Testing | JUnit 5 and Spring Boot Test |
-| Version Control | Git and GitHub |
+| Messaging | JMS with embedded ActiveMQ, RabbitMQ / Spring AMQP |
+| Cache and temporary data | Redis, Spring Cache |
+| Batch | Spring Batch |
+| Excel | Apache POI 5.4.1 |
+| Mail | Spring Boot Mail (SMTP) |
+| AOP and logging | Spring AOP, SLF4J, Logback |
+| Testing | JUnit 5, Spring Boot Test, Mockito, Spring Security Test |
+| Build | Maven Wrapper (`mvnw.cmd`) |
+| Version control | Git and GitHub |
 
-## Application Architecture
+---
 
-The application follows a layered architecture with supporting components for security, messaging, caching, and batch processing.
+## Architecture and Package Structure
 
-```text
-                    Client
-                      |
-                      v
-              REST Controllers
-                      |
-                      v
-             Request DTO Validation
-                      |
-                      v
-                Service Layer
-                      |
-             +--------+--------+
-             |                 |
-             v                 v
-       Cache Layer        Messaging Layer
-             |             /          \
-             v            v            v
-          Redis          JMS        RabbitMQ
-             |
-             v
-       Repository Layer
-             |
-             v
-           MySQL
-```
-
-### Supporting Components
-
-- **DTOs:** Transfer request and response data between the client and application.
-- **Security Configuration:** Manages authentication and authorization.
-- **JWT Components:** Handle token generation and validation.
-- **Redis Integration:** Supports token management and temporary data storage.
-- **Caching:** Reduces repeated database operations.
-- **Messaging:** Supports asynchronous communication using JMS and RabbitMQ.
-- **CORS Configuration:** Restricts browser access to the configured frontend origin.
-- **Reminder Components:** Persist reminders, publish RabbitMQ wake-ups, and recover due reminders from MySQL.
-- **Spring Batch:** Handles batch-oriented processing and Excel workflows.
-- **AOP:** Manages cross-cutting concerns such as logging and monitoring.
-- **Exception Handler:** Handles application exceptions centrally.
-- **Logging Interceptor:** Records incoming requests and completed responses.
-- **Application Configuration:** Manages environment-specific application settings.
-
-## Project Structure
+Requests pass through controllers, validated DTOs, the service layer, and repositories. Cross-cutting components include JWT security, CORS, Redis caching, messaging, AOP logging, and centralized exception handling.
 
 ```text
-fundoo-notes-backend/
-│
-├── src/
-│   ├── main/
-│   │   ├── java/com/fundoonotes/
-│   │   │   ├── config/
-│   │   │   ├── controller/
-│   │   │   ├── dto/
-│   │   │   ├── entity/
-│   │   │   ├── event/
-│   │   │   ├── exception/
-│   │   │   ├── repository/
-│   │   │   ├── security/
-│   │   │   ├── service/
-│   │   │   ├── redis/
-│   │   │   ├── messaging/
-│   │   │   ├── cache/
-│   │   │   ├── batch/
-│   │   │   ├── aspect/
-│   │   │   ├── util/
-│   │   │   ├── validation/
-│   │   │   └── FundooNotesBackendApplication.java
-│   │   │
-│   │   └── resources/
-│   │       └── application.properties
-│   │
-│   └── test/
-│       └── java/com/fundoonotes/
-│
-├── .gitignore
-├── pom.xml
-└── README.md
+Client
+  |
+  v
+REST Controllers
+  |
+  v
+Request DTO Validation
+  |
+  v
+Service Layer
+  |
+  +---------+----------+
+  |                    |
+  v                    v
+Cache Layer         Messaging Layer
+  |                 /          \
+  v                v            v
+Redis             JMS         RabbitMQ
+  |
+  v
+Repository Layer
+  |
+  v
+MySQL
 ```
 
-*The exact package contents may vary according to implementation and may grow as the application develops.*
+Major packages under `src/main/java/com/fundoonotes`:
+
+| Package | Responsibility |
+|---|---|
+| `aspect` | Logging and performance aspects |
+| `batch` | Spring Batch configuration, reader, processor, writer, and XLSX validation |
+| `config` | Security, Redis, JMS, RabbitMQ, mail validation, web, and scheduler configuration |
+| `controller` | REST controllers and endpoint mappings |
+| `dto.request` / `dto.response` | Request validation and API response models |
+| `entity` | JPA entities such as User, Note, Label, Reminder, and PasswordResetToken |
+| `event` | Application events for registration and reminders |
+| `exception` | `GlobalExceptionHandler` and shared error mapping |
+| `messaging` | JMS producer/consumer and RabbitMQ producer/consumer |
+| `redis` | Redis operations for OTPs, blacklisted tokens, caches, and rate-limit counters |
+| `repository` | Spring Data JPA repositories |
+| `security` | JWT service, JWT filter, and standardized security error responses |
+| `service` / `service.impl` | Business interfaces and implementations |
+| `util` / `validation` | Time helpers and custom validation annotations |
+| `FundooNotesBackendApplication.java` | Spring Boot entry point |
+
+Configuration lives in `src/main/resources/application.properties`.
+
+---
 
 ## Prerequisites
 
-Install the following before running the application:
+Install or provide the following for local development:
 
-- Java Development Kit (JDK) 21
-- Apache Maven
+- JDK 21
 - Git
-- MySQL
+- Windows PowerShell (commands in this README use the included Maven Wrapper)
+- MySQL 8.x or a compatible MySQL server
 - Redis
 - RabbitMQ
-- ActiveMQ or another compatible JMS provider
-- An IDE such as IntelliJ IDEA, Eclipse, or VS Code
+- A local SMTP server such as Mailpit
+- An IDE such as IntelliJ IDEA, Eclipse, or VS Code (optional)
 
-Additional infrastructure services may be required depending on the feature being executed.
+No separate Maven installation is required because `mvnw.cmd` is included. No separate ActiveMQ server is required because the project declares an embedded ActiveMQ broker dependency.
 
-## Configuration
+---
 
-Before running the application, configure the database and other required environment-specific properties in:
+## External Service Dependencies
+
+### MySQL
+
+MySQL is the authoritative data store for users, notes, labels, reminders, password reset tokens, and Spring Batch metadata.
+
+### Redis
+
+Redis is used for:
+
+- Password reset OTPs with expiration.
+- Blacklisted JWTs until their remaining validity expires.
+- Spring Cache entries with a ten-minute TTL.
+- Atomic, fixed-window password recovery throttling counters.
+
+### RabbitMQ
+
+RabbitMQ carries reminder wake-up messages after a reminder transaction commits. The application also polls MySQL for due reminders, so database scheduling remains authoritative if broker publishing or consumption is temporarily unavailable.
+
+### Mailpit / local SMTP
+
+The local default SMTP endpoint is `localhost:1025`, which matches a typical Mailpit setup. SMTP authentication and STARTTLS are disabled by default for local development.
+
+### ActiveMQ
+
+The project uses a JMS queue named `user.registration.queue` for asynchronous registration email handling. An embedded broker is declared in `pom.xml`; there is no external ActiveMQ URL configured in `application.properties`.
+
+---
+
+## Database Setup
+
+Create a database and a dedicated application user. Replace the placeholders with your own local values.
+
+```sql
+CREATE DATABASE fundoo_notes_db;
+
+CREATE USER 'fundoo_app'@'localhost' IDENTIFIED BY '<choose-a-strong-password>';
+GRANT ALL PRIVILEGES ON fundoo_notes_db.* TO 'fundoo_app'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+The application uses:
+
+- `spring.jpa.hibernate.ddl-auto=update` for schema updates during development.
+- `spring.batch.jdbc.initialize-schema=always` to initialize Spring Batch metadata tables in MySQL.
+
+These settings are suitable for local development. Use a controlled migration strategy for production.
+
+---
+
+## Application Configuration
+
+Primary settings are in `src/main/resources/application.properties`. Environment variables override the defaults shown below.
+
+| Variable | Default | Purpose |
+|---|---:|---|
+| `DB_USERNAME` | `root` | MySQL username |
+| `DB_PASSWORD` | none; required | MySQL password |
+| `JWT_SECRET` | none; required | Base64-encoded HMAC signing secret |
+| `SPRING_PROFILES_ACTIVE` | `local` | Active Spring profile or comma-separated profiles |
+| `MAIL_HOST` | `localhost` | SMTP host |
+| `MAIL_PORT` | `1025` | SMTP port |
+| `MAIL_USERNAME` | empty | SMTP username, if required |
+| `MAIL_PASSWORD` | empty | SMTP password, if required |
+| `MAIL_SMTP_AUTH` | `false` | Enable SMTP authentication |
+| `MAIL_SMTP_STARTTLS_ENABLE` | `false` | Enable STARTTLS |
+| `MAIL_FROM` | `noreply@fundoonotes.local` | Sender address; explicitly required outside local/dev/test profiles |
+| `PASSWORD_RESET_URL` | `http://localhost:5173` | Frontend URL included in password reset emails |
+| `PASSWORD_RESET_EMAIL_LIMIT` | `5` | OTP requests allowed per email per window |
+| `PASSWORD_RESET_IP_LIMIT` | `20` | OTP requests allowed per client IP per window |
+| `PASSWORD_RESET_WINDOW_MINUTES` | `15` | Fixed throttling window in minutes |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated explicit browser origins |
+| `RABBITMQ_HOST` | `localhost` | RabbitMQ host |
+| `RABBITMQ_PORT` | `5672` | RabbitMQ AMQP port |
+| `RABBITMQ_USERNAME` | `guest` | RabbitMQ username |
+| `RABBITMQ_PASSWORD` | `guest` | RabbitMQ password |
+| `REDIS_HOST` | `localhost` | Redis host |
+| `REDIS_PORT` | `6379` | Redis port |
+
+Additional fixed settings include server port `8080`, JWT expiration `86400000` milliseconds, multipart limits of `1MB` per file and `2MB` per request, and a reminder recovery poll interval of `10000` ms.
+
+### Safe `.env.example` usage
+
+No `.env.example` file is committed in this repository. Spring Boot does not automatically load `.env` files, so keep any local `.env` file untracked and load it into the PowerShell session or IDE yourself.
+
+A safe template contains placeholders only:
+
+```dotenv
+DB_USERNAME=fundoo_app
+DB_PASSWORD=<db-password>
+JWT_SECRET=<base64-encoded-random-secret>
+
+MAIL_HOST=localhost
+MAIL_PORT=1025
+MAIL_FROM=<sender@example.com>
+PASSWORD_RESET_URL=http://localhost:5173
+
+REDIS_HOST=localhost
+REDIS_PORT=6379
+RABBITMQ_HOST=localhost
+RABBITMQ_PORT=5672
+RABBITMQ_USERNAME=<rabbitmq-user>
+RABBITMQ_PASSWORD=<rabbitmq-password>
+
+CORS_ALLOWED_ORIGINS=http://localhost:5173
+PASSWORD_RESET_EMAIL_LIMIT=5
+PASSWORD_RESET_IP_LIMIT=20
+PASSWORD_RESET_WINDOW_MINUTES=15
+```
+
+Never commit real passwords, JWT secrets, production connection strings, tokens, or personal data.
+
+---
+
+## Running the Backend Locally
+
+Start MySQL, Redis, RabbitMQ, and Mailpit before starting the application.
+
+Set variables in PowerShell for the current session:
+
+```powershell
+$env:DB_USERNAME = "fundoo_app"
+$env:DB_PASSWORD = "<db-password>"
+$env:JWT_SECRET = "<base64-encoded-random-secret>"
+$env:SPRING_PROFILES_ACTIVE = "local"
+$env:MAIL_FROM = "noreply@fundoonotes.local"
+```
+
+Build and run with the Maven Wrapper:
+
+```powershell
+.\mvnw.cmd clean install
+.\mvnw.cmd spring-boot:run
+```
+
+The API listens on:
 
 ```text
-src/main/resources/application.properties
+http://localhost:8080
 ```
 
-Configure the required connection details for:
-
-- MySQL database.
-- Redis server.
-- RabbitMQ broker.
-- JMS provider.
-- Mail server for password recovery and reminders.
-- JWT secret and token configuration through `JWT_SECRET` (no default).
-- Frontend origin used by CORS, `http://localhost:5173` by default.
-- Password reset frontend URL through `PASSWORD_RESET_URL`, `http://localhost:5173` by default.
-- Reminder poll interval and `MAIL_FROM` sender address.
-
-Do not commit actual database passwords, mail credentials, JWT secrets, or other sensitive values to the repository.
-
-Use environment variables or an appropriate external configuration mechanism to manage sensitive information.
-
-Reminder times are interpreted in `Asia/Kolkata`. SMTP acceptance and the database status update are not atomic, so duplicate reminder emails are possible after an ambiguous SMTP failure.
-
-## Running the Application
-
-Clone the repository:
-
-```bash
-git clone https://github.com/Hemang71006/BL_FundooNotes_Backend.git
-```
-
-Navigate into the project:
-
-```bash
-cd BL_FundooNotes_Backend
-```
-
-Build the project:
-
-```bash
-mvn clean install
-```
-
-Run the application:
-
-```bash
-mvn spring-boot:run
-```
-
-Ensure that the required external services are configured and running before executing the corresponding features.
+---
 
 ## Running Tests
 
-Execute the complete test suite:
+Run the complete suite:
 
-```bash
-mvn clean test
+```powershell
+.\mvnw.cmd test
 ```
 
-For full verification, including packaging:
+Or clean and test:
 
-```bash
-mvn clean verify
+```powershell
+.\mvnw.cmd clean test
 ```
 
-To build the project and verify that tests pass:
+Some tests connect to local infrastructure. Start MySQL, Redis, RabbitMQ, and Mailpit and provide the required environment variables before relying on a full integration-test result.
 
-```bash
-mvn clean install
+---
+
+## Authentication and JWT
+
+Public endpoints:
+
+- `POST /api/users/register`
+- `POST /api/auth/login`
+- `POST /api/auth/forgot-password`
+- `POST /api/auth/reset-password`
+- `OPTIONS /**` for CORS preflight
+
+All other endpoints require:
+
+```http
+Authorization: Bearer <jwt>
 ```
 
-## Git Branching Strategy
+The application uses stateless sessions and disables CSRF because authentication is token-based. `POST /api/auth/login` returns a `LoginResponse` containing `token`, `tokenType`, `email`, and `message`. Tokens expire after 24 hours by default. `POST /api/auth/logout` adds the current token's hash to a Redis blacklist for its remaining validity.
 
-The project follows a feature-based Git workflow.
+Missing, invalid, expired, or blacklisted tokens produce a standardized HTTP `401` JSON body rather than an empty error response.
 
-- `main` – Main project branch.
-- `develop` – Integration branch for completed features.
-- `feature/*` – Individual feature development branches.
+---
 
-### Part 1 Feature Branches
+## Password Recovery and Throttling
+
+1. `POST /api/auth/forgot-password` accepts an `email`.
+2. Rate limits are checked before any user lookup.
+3. If the email is registered, a six-digit OTP is stored in Redis with a 15-minute expiry and sent by email.
+4. The endpoint always returns the same generic acceptance message to reduce account enumeration.
+5. `POST /api/auth/reset-password` accepts `email`, a six-digit `otp`, and `newPassword` of at least eight characters.
+
+Throttling details:
+
+- Email bucket: default `5` requests per 15 minutes.
+- Client IP bucket: default `20` requests per 15 minutes.
+- Counters use an atomic Redis `INCR` plus `PEXPIRE` fixed window.
+- Email and IP subjects are SHA-256 hashed before being used as counter keys.
+- Client identity comes from `HttpServletRequest.getRemoteAddr()`; `X-Forwarded-For` is not trusted or configured.
+- Exceeding a limit returns HTTP `429` with a generic message.
+- Redis failure returns HTTP `503` so throttling fails closed rather than being disabled.
+
+---
+
+## CORS Configuration
+
+CORS origins are explicit and configurable:
+
+```powershell
+$env:CORS_ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:3000"
+```
+
+- Default: `http://localhost:5173`
+- Multiple origins are comma-separated and trimmed.
+- Wildcard origins such as `*` are rejected and prevent startup.
+- Allowed methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`
+- Allowed headers: `Authorization`, `Content-Type`, `Accept`
+- Credentials are not allowed (`allowCredentials=false`).
+- CORS preflight `OPTIONS /**` is permitted by Spring Security.
+
+---
+
+## Notes, Labels, Reminders, Search, and Excel
+
+### Notes
+
+Notes are owner-scoped by the authenticated user's email. Operations include create, list active notes, list archived notes, list trashed notes, fetch by ID, update, permanent delete, pin, unpin, archive, unarchive, move to trash, and restore.
+
+### Labels
+
+Users can create, list, update, and delete labels, and attach or detach labels from their own notes.
+
+### Search
+
+`GET /api/notes/search` accepts optional `keyword`, `labelId`, and `status` query parameters and returns only the authenticated user's matching notes.
+
+### Reminders
+
+Reminder date-times are validated as future times in `Asia/Kolkata`. Persisted reminders publish a RabbitMQ wake-up after transaction commit, and a scheduler polls MySQL every ten seconds for due reminders. Reminders can be listed, updated, cancelled, completed, and deleted.
+
+### Excel Import and Export
+
+- Import: `POST /api/batch/import` with multipart field `file`.
+- Only `.xlsx` files are accepted.
+- The file must not exceed 1 MiB.
+- Uploaded workbooks are validated before a Spring Batch job starts.
+- Job status: `GET /api/batch/status/{executionId}`.
+- Export: `GET /api/batch/export` or `GET /api/batch/export/{userId}`; an explicit user ID must match the authenticated user.
+
+---
+
+## API Endpoint Overview
+
+All paths are relative to `http://localhost:8080`. Except where marked public, requests require a Bearer JWT.
+
+### Users and Authentication
+
+| Method | Endpoint | Description | Access |
+|---|---|---|---|
+| `POST` | `/api/users/register` | Register a new user | Public |
+| `POST` | `/api/auth/login` | Authenticate and receive a JWT | Public |
+| `POST` | `/api/auth/logout` | Blacklist the current token in Redis | Authenticated |
+| `POST` | `/api/auth/forgot-password` | Request a password reset OTP | Public, throttled |
+| `POST` | `/api/auth/reset-password` | Reset a password using email, OTP, and new password | Public |
+
+### Notes and Search
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/notes` | Create a note |
+| `GET` | `/api/notes` | List active notes |
+| `GET` | `/api/notes/archived` | List archived notes |
+| `GET` | `/api/notes/trash` | List trashed notes |
+| `GET` | `/api/notes/{noteId}` | Get one note |
+| `GET` | `/api/notes/search` | Search with optional `keyword`, `labelId`, and `status` |
+| `PUT` | `/api/notes/{noteId}` | Update a note |
+| `DELETE` | `/api/notes/{noteId}` | Permanently delete a note |
+| `PATCH` | `/api/notes/{noteId}/pin` | Pin a note |
+| `PATCH` | `/api/notes/{noteId}/unpin` | Unpin a note |
+| `PATCH` | `/api/notes/{noteId}/archive` | Archive a note |
+| `PATCH` | `/api/notes/{noteId}/unarchive` | Unarchive a note |
+| `PATCH` | `/api/notes/{noteId}/trash` | Move a note to trash |
+| `PATCH` | `/api/notes/{noteId}/restore` | Restore a note from trash |
+
+### Labels
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/labels` | Create a label |
+| `GET` | `/api/labels` | List labels |
+| `PUT` | `/api/labels/{labelId}` | Update a label |
+| `DELETE` | `/api/labels/{labelId}` | Delete a label |
+| `POST` | `/api/notes/{noteId}/labels/{labelId}` | Attach a label to a note |
+| `DELETE` | `/api/notes/{noteId}/labels/{labelId}` | Detach a label from a note |
+
+### Reminders
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/notes/{noteId}/reminders` | Create a reminder |
+| `GET` | `/api/notes/reminders` | List the user's reminders |
+| `GET` | `/api/notes/reminders/upcoming` | List upcoming reminders |
+| `GET` | `/api/notes/{noteId}/reminders` | List reminders for one note |
+| `PUT` | `/api/notes/reminders/{reminderId}` | Update a reminder |
+| `PATCH` | `/api/notes/reminders/{reminderId}/cancel` | Cancel a reminder |
+| `PATCH` | `/api/notes/reminders/{reminderId}/complete` | Mark a reminder complete |
+| `DELETE` | `/api/notes/reminders/{reminderId}` | Delete a reminder |
+
+### Batch and Excel
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/batch/import` | Upload an XLSX file and start an import job |
+| `GET` | `/api/batch/status/{executionId}` | Get owner-scoped job status |
+| `GET` | `/api/batch/export` | Export the authenticated user's notes as XLSX |
+| `GET` | `/api/batch/export/{userId}` | Export XLSX when the ID matches the authenticated user |
+
+### Common Request Fields
+
+| DTO | Fields |
+|---|---|
+| `RegisterRequest` | `firstName`, `lastName`, `email`, `password` |
+| `LoginRequest` | `email`, `password` |
+| `ForgotPasswordRequest` | `email` |
+| `ResetPasswordRequest` | `email`, `otp`, `newPassword` |
+| `NoteRequest` | `title`, optional `description` |
+| `LabelRequest` | `name`, optional `color` |
+| `ReminderRequest` | `reminderAt` |
+
+---
+
+## Error Response Format
+
+Application exceptions, validation failures, and security-generated `401`/`403` responses use the same shape:
+
+```json
+{
+  "timestamp": "2026-11-29T10:15:30Z",
+  "status": 401,
+  "error": "Unauthorized",
+  "message": "Unauthorized",
+  "path": "/api/notes",
+  "validationErrors": {}
+}
+```
+
+Validation failures populate `validationErrors` with a field-name-to-message map. Security responses use fixed messages `Unauthorized` and `Forbidden` so internal exception details are not exposed.
+
+---
+
+## Git Branch Workflow
+
+- `main` — stable project branch and documentation history.
+- `develop` — integration branch for completed backend features.
+- `feature/*` — individual feature branches created from `develop`.
 
 ```text
 main
@@ -284,65 +489,67 @@ main
         ├── feature/05-label-search-management
         ├── feature/06-password-recovery
         ├── feature/07-global-exception-handling
-        └── feature/08-logging-debugging
+        ├── feature/08-logging-debugging
+        ├── feature/09-jms-messaging
+        ├── feature/10-rabbitmq-integration
+        ├── feature/11-redis-integration
+        ├── feature/12-caching-implementation
+        ├── feature/13-spring-batch-excel
+        ├── feature/14-aop-implementation
+        ├── feature/15-advanced-architecture-integration
+        ├── feature/16-cors-configuration
+        ├── feature/17-reminder-integration
+        └── feature/18-backend-improvements
 ```
 
-### Part 2 Feature Branches
+Feature branches are tested before being merged into `develop`. Commit messages start with `[Hemang]:`.
 
-```text
-develop
-  |
-  ├── feature/09-jms-messaging
-  ├── feature/10-rabbitmq-integration
-  ├── feature/11-redis-integration
-  ├── feature/12-caching-implementation
-  ├── feature/13-spring-batch-excel
-  ├── feature/14-aop-implementation
-  ├── feature/15-advanced-architecture-integration
-  ├── feature/16-cors-configuration
-  └── feature/17-reminder-integration
+---
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| MySQL connection refused | Confirm MySQL is running on port `3306`, the database exists, and `DB_USERNAME` / `DB_PASSWORD` are set |
+| Redis connection errors | Confirm Redis is listening on `REDIS_HOST:REDIS_PORT` |
+| Password reset returns `503` | Redis is required; throttling fails closed when Redis is unavailable |
+| Password reset returns `429` | The email or IP fixed-window limit was exceeded |
+| RabbitMQ warnings | Confirm RabbitMQ is listening on `RABBITMQ_PORT`; database polling will still recover due reminders |
+| Mail validation fails at startup | Set a valid `MAIL_FROM`; the local fallback is rejected outside local/dev/test profiles |
+| Email not delivered | Verify Mailpit or your SMTP server, port, authentication, and STARTTLS settings |
+| Browser request blocked by CORS | Add the exact frontend origin to `CORS_ALLOWED_ORIGINS`; wildcard values are rejected |
+| `401 Unauthorized` | Supply `Authorization: Bearer <jwt>` and confirm the token is neither expired nor logged out |
+| `403 Forbidden` | Confirm the authenticated user is allowed to access that owner-scoped resource |
+| Excel import rejected | Use a valid `.xlsx` workbook no larger than 1 MiB |
+| Batch job status `404` | Confirm the execution ID and that the job was started by the authenticated user |
+| Duplicate reminder emails | SMTP acceptance and database status updates are not atomic; retry behavior can produce duplicates |
+
+Useful PowerShell connectivity checks:
+
+```powershell
+Test-NetConnection localhost -Port 3306
+Test-NetConnection localhost -Port 6379
+Test-NetConnection localhost -Port 5672
+Test-NetConnection localhost -Port 1025
 ```
 
-Each feature is developed and tested independently before being integrated into the `develop` branch.
+---
 
-## Learning Outcomes
+## Current Limitations and Deployment Considerations
 
-### Part 1 – Core Backend Development
+- Production deployment has not been validated in this repository.
+- No Docker Compose setup is included.
+- `ddl-auto=update` and automatic Spring Batch schema initialization are development conveniences; use a reviewed migration strategy for production.
+- CORS supports explicit origins only; wildcard origins are intentionally rejected.
+- Password recovery throttling is a fixed window, not a sliding window, and depends on Redis availability.
+- Client IP throttling uses `getRemoteAddr()`; reverse-proxy headers are not trusted without additional configuration.
+- Redis must be secured because OTP keys contain normalized email addresses, while rate-limit and token-blacklist keys use hashes.
+- Reminder delivery can duplicate emails after ambiguous SMTP failures.
+- The embedded ActiveMQ broker is suitable for local development; a durable external broker should be evaluated for deployment.
+- Excel uploads are written to temporary local files during batch startup; shared or containerized deployments need appropriate temporary storage.
+- Secrets must be supplied externally at deployment time and never committed.
 
-- Understanding Spring Boot application architecture.
-- Configuring database connectivity.
-- Implementing RESTful APIs.
-- Understanding dependency injection and layered architecture.
-- Working with entities, repositories, and DTOs.
-- Implementing user registration and management.
-- Understanding authentication and authorization.
-- Implementing JWT-based security.
-- Performing note and label operations.
-- Implementing password recovery.
-- Validating incoming request data.
-- Handling exceptions globally.
-- Configuring application logging.
-- Writing and executing unit and integration tests.
-- Managing feature branches and merging changes using Git.
-
-### Part 2 – Advanced Backend Development
-
-- Understanding asynchronous communication using JMS.
-- Implementing message producers and consumers.
-- Integrating RabbitMQ with Spring Boot.
-- Understanding exchanges, queues, and bindings.
-- Integrating Redis with Spring Boot.
-- Managing temporary data and token information using Redis.
-- Implementing caching with Spring Cache.
-- Understanding cache eviction and invalidation.
-- Creating batch jobs using Spring Batch.
-- Processing Excel files using Apache POI.
-- Understanding AOP, aspects, pointcuts, and advice.
-- Implementing cross-cutting concerns.
-- Configuring origin-based CORS for a React frontend.
-- Implementing owner-scoped reminders with RabbitMQ wake-ups and database-backed recovery.
-- Understanding Spring Cloud and distributed application architecture.
-- Integrating and testing multiple application components.
+---
 
 ## Author
 
