@@ -1,5 +1,6 @@
 package com.fundoonotes.controller;
 
+import com.fundoonotes.batch.ExcelUploadValidator;
 import com.fundoonotes.config.SecurityConfig;
 import com.fundoonotes.entity.User;
 import com.fundoonotes.redis.RedisService;
@@ -30,9 +31,12 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -48,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(BatchController.class)
-@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class, ExcelUploadValidator.class})
 @AutoConfigureMockMvc(addFilters = false)
 class BatchControllerImportMockMvcTest {
 
@@ -148,20 +152,36 @@ class BatchControllerImportMockMvcTest {
 
     @Test
     @WithMockUser(username = "owner@example.com")
-    void malformedWorkbookStillStartsJobAndUsesAuthenticatedUser() throws Exception {
+    void malformedWorkbookReturnsBadRequestWithoutStartingJob() throws Exception {
         MockMultipartFile file = new MockMultipartFile(
                 "file",
                 "notes.xlsx",
                 XLSX_CONTENT_TYPE,
-                "not an Excel workbook".getBytes()
+                "not an Excel workbook".getBytes(StandardCharsets.UTF_8)
         );
 
         mockMvc.perform(multipart("/api/batch/import").file(file))
-                .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.message").value("Excel import job started"));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid XLSX workbook"));
 
-        JobParameters parameters = captureParametersAndRemoveTempFile();
-        assertEquals(7L, parameters.getLong("userId"));
+        verify(jobOperator, never()).start(any(), any(JobParameters.class));
+    }
+
+    @Test
+    @WithMockUser(username = "owner@example.com")
+    void zipWithoutWorkbookPartReturnsBadRequestWithoutStartingJob() throws Exception {
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "notes.xlsx",
+                XLSX_CONTENT_TYPE,
+                zipWithoutWorkbookPart()
+        );
+
+        mockMvc.perform(multipart("/api/batch/import").file(file))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid XLSX workbook"));
+
+        verify(jobOperator, never()).start(any(), any(JobParameters.class));
     }
 
     @Test
@@ -188,6 +208,24 @@ class BatchControllerImportMockMvcTest {
         Path uploaded = Path.of(captor.getValue().getString("filePath"));
         Files.deleteIfExists(uploaded);
         return captor.getValue();
+    }
+
+    private byte[] zipWithoutWorkbookPart() throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+        try (ZipOutputStream zip = new ZipOutputStream(output)) {
+            zip.putNextEntry(new ZipEntry("[Content_Types].xml"));
+            zip.write((
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                    "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
+                    "<Default Extension=\"rels\" " +
+                    "ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
+                    "</Types>"
+            ).getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+
+        return output.toByteArray();
     }
 
     private byte[] validWorkbookBytes() throws IOException {
