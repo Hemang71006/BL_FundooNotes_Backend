@@ -1,10 +1,12 @@
 
 package com.fundoonotes.controller;
 
+import com.fundoonotes.batch.ExcelUploadValidator;
 import com.fundoonotes.service.NoteExcelService;
 import com.fundoonotes.entity.User;
 import com.fundoonotes.repository.UserRepository;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -15,6 +17,9 @@ import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.repository.JobRepository;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -39,6 +44,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/batch")
 public class BatchController {
 
+    private static final Logger logger =
+            LoggerFactory.getLogger(BatchController.class);
     private static final long MAX_IMPORT_FILE_BYTES = 1_048_576;
 
     private final JobOperator jobOperator;
@@ -46,6 +53,7 @@ public class BatchController {
     private final Job importNotesJob;
     private final NoteExcelService noteExcelService;
     private final UserRepository userRepository;
+    private final ExcelUploadValidator excelUploadValidator;
 
     /**
      * Initializes the controller with batch and Excel services.
@@ -55,13 +63,15 @@ public class BatchController {
             JobRepository jobRepository,
             @Qualifier("importNotesJob") Job importNotesJob,
             NoteExcelService noteExcelService,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            ExcelUploadValidator excelUploadValidator) {
 
         this.jobOperator = jobOperator;
         this.jobRepository = jobRepository;
         this.importNotesJob = importNotesJob;
         this.noteExcelService = noteExcelService;
         this.userRepository = userRepository;
+        this.excelUploadValidator = excelUploadValidator;
     }
 
     /**
@@ -103,6 +113,12 @@ public class BatchController {
         try {
             file.transferTo(tempFile);
 
+            if (!excelUploadValidator.isValidXlsx(tempFile)) {
+                deleteTempFile(tempFile, null);
+                return ResponseEntity.badRequest()
+                        .body(Map.of("message", "Invalid XLSX workbook"));
+            }
+
             JobParameters parameters = new JobParametersBuilder()
                     .addString(
                             "filePath",
@@ -115,11 +131,7 @@ public class BatchController {
 
             execution = jobOperator.start(importNotesJob, parameters);
         } catch (Exception exception) {
-            try {
-                Files.deleteIfExists(tempFile);
-            } catch (java.io.IOException cleanupException) {
-                exception.addSuppressed(cleanupException);
-            }
+            deleteTempFile(tempFile, exception);
             throw exception;
         }
 
@@ -189,6 +201,22 @@ public class BatchController {
                 .contentType(MediaType.parseMediaType(
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .body(excelFile);
+    }
+
+    private void deleteTempFile(Path tempFile, Exception primaryException) {
+        try {
+            Files.deleteIfExists(tempFile);
+        } catch (IOException cleanupException) {
+            if (primaryException != null) {
+                primaryException.addSuppressed(cleanupException);
+            } else {
+                logger.warn(
+                        "Unable to remove invalid temporary upload (file={})",
+                        tempFile.getFileName(),
+                        cleanupException
+                );
+            }
+        }
     }
 
     private Long getAuthenticatedUserId(UserDetails userDetails) {

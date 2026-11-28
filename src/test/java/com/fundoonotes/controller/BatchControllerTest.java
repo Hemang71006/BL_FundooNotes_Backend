@@ -1,8 +1,10 @@
 package com.fundoonotes.controller;
 
+import com.fundoonotes.batch.ExcelUploadValidator;
 import com.fundoonotes.entity.User;
 import com.fundoonotes.repository.UserRepository;
 import com.fundoonotes.service.NoteExcelService;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.Job;
@@ -13,6 +15,8 @@ import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -52,7 +56,8 @@ class BatchControllerTest {
                 mock(JobRepository.class),
                 mock(Job.class),
                 noteExcelService,
-                userRepository);
+                userRepository,
+                new ExcelUploadValidator());
         UserDetails userDetails = org.springframework.security.core.userdetails.User
                 .withUsername("owner@example.com")
                 .password("unused")
@@ -92,7 +97,8 @@ class BatchControllerTest {
                 mock(JobRepository.class),
                 importJob,
                 noteExcelService,
-                userRepository);
+                userRepository,
+                new ExcelUploadValidator());
         UserDetails userDetails = org.springframework.security.core.userdetails.User
                 .withUsername("owner@example.com")
                 .password("unused")
@@ -102,7 +108,7 @@ class BatchControllerTest {
                 "file",
                 "..\\..\\outside.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                new byte[]{1});
+                validWorkbookBytes());
 
         var parameters = org.mockito.ArgumentCaptor
                 .forClass(JobParameters.class);
@@ -137,7 +143,8 @@ class BatchControllerTest {
                 mock(JobRepository.class),
                 mock(Job.class),
                 noteExcelService,
-                userRepository);
+                userRepository,
+                new ExcelUploadValidator());
         UserDetails userDetails = org.springframework.security.core.userdetails.User
                 .withUsername("owner@example.com")
                 .password("unused")
@@ -169,7 +176,8 @@ class BatchControllerTest {
                 mock(JobRepository.class),
                 importJob,
                 noteExcelService,
-                userRepository);
+                userRepository,
+                new ExcelUploadValidator());
         UserDetails userDetails = org.springframework.security.core.userdetails.User
                 .withUsername("owner@example.com")
                 .password("unused")
@@ -179,7 +187,7 @@ class BatchControllerTest {
                 "file",
                 "notes.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                new byte[]{1});
+                validWorkbookBytes());
 
         var parameters = org.mockito.ArgumentCaptor
                 .forClass(JobParameters.class);
@@ -222,7 +230,8 @@ class BatchControllerTest {
                 jobRepository,
                 mock(Job.class),
                 noteExcelService,
-                userRepository);
+                userRepository,
+                new ExcelUploadValidator());
         UserDetails userDetails = org.springframework.security.core.userdetails.User
                 .withUsername("owner@example.com")
                 .password("unused")
@@ -232,5 +241,17 @@ class BatchControllerTest {
         var response = controller.getJobStatus(12L, userDetails);
 
         assertEquals(404, response.getStatusCode().value());
+    }
+
+    private byte[] validWorkbookBytes() throws IOException {
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+
+            var sheet = workbook.createSheet("Notes");
+            sheet.createRow(0).createCell(0).setCellValue("Title");
+            sheet.createRow(1).createCell(0).setCellValue("Imported note");
+            workbook.write(output);
+            return output.toByteArray();
+        }
     }
 }

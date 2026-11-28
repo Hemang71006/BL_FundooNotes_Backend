@@ -1,6 +1,7 @@
 
 package com.fundoonotes.config;
 
+import com.fundoonotes.batch.ExcelUploadValidator;
 import com.fundoonotes.controller.AuthController;
 import com.fundoonotes.controller.BatchController;
 import com.fundoonotes.entity.User;
@@ -99,6 +100,9 @@ class SecurityConfigTest {
 
     @MockitoBean
     private NoteExcelService noteExcelService;
+
+    @MockitoBean
+    private ExcelUploadValidator excelUploadValidator;
 
     @Test
     void loginEndpointShouldBePublic() throws Exception {
