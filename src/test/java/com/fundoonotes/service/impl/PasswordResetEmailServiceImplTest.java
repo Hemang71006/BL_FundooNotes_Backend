@@ -9,6 +9,7 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
@@ -42,6 +43,8 @@ class PasswordResetEmailServiceImplTest {
         ArgumentCaptor<SimpleMailMessage> captor =
                 ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(captor.capture());
+
+        assertEquals("noreply@example.com", captor.getValue().getFrom());
 
         String emailText = captor.getValue().getText();
         assertTrue(emailText.contains("123456"));

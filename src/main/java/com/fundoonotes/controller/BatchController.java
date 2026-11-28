@@ -72,12 +72,12 @@ public class BatchController {
      */
     @PostMapping("/import")
     public ResponseEntity<?> importNotes(
-            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "file", required = false) MultipartFile file,
             @AuthenticationPrincipal UserDetails userDetails) throws Exception {
 
         Long authenticatedUserId = getAuthenticatedUserId(userDetails);
 
-        if (file.isEmpty()) {
+        if (file == null || file.isEmpty()) {
             return ResponseEntity.badRequest()
                     .body(Map.of("message", "Please upload an Excel file"));
         }

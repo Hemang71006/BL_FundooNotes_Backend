@@ -100,6 +100,7 @@ class ReminderDeliveryServiceTest {
         ArgumentCaptor<SimpleMailMessage> mailCaptor =
                 ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(mailCaptor.capture());
+        assertEquals("noreply@example.com", mailCaptor.getValue().getFrom());
         assertEquals("owner@example.com", mailCaptor.getValue().getTo()[0]);
         assertEquals("Fundoo Notes - Note Reminder", mailCaptor.getValue().getSubject());
         assertEquals(ReminderStatus.SENT, reminder.getStatus());

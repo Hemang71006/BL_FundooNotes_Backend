@@ -8,8 +8,11 @@ import com.fundoonotes.service.PasswordResetService;
 
 import lombok.RequiredArgsConstructor;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.mail.MailException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +29,9 @@ import java.util.Locale;
 @Service
 @RequiredArgsConstructor
 public class PasswordResetServiceImpl implements PasswordResetService {
+
+    private static final Logger logger =
+            LoggerFactory.getLogger(PasswordResetServiceImpl.class);
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -66,11 +72,20 @@ public class PasswordResetServiceImpl implements PasswordResetService {
                 Duration.ofMinutes(expirationMinutes)
         );
 
-        // Send the OTP to the registered email.
-        emailService.sendPasswordResetOtp(
-                normalizedEmail,
-                otp
-        );
+        // Send the OTP to the registered email. If delivery fails, discard the stored
+        // OTP so an undeliverable code cannot remain a valid recovery token.
+        try {
+            emailService.sendPasswordResetOtp(
+                    normalizedEmail,
+                    otp
+            );
+        } catch (MailException mailException) {
+            redisService.deleteOtp(normalizedEmail);
+            logger.warn(
+                    "Password reset OTP delivery failed; stored OTP was discarded (errorType={})",
+                    mailException.getClass().getSimpleName()
+            );
+        }
     }
 
     @Override
