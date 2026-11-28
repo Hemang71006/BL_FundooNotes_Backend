@@ -14,8 +14,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
@@ -26,6 +31,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -52,6 +58,10 @@ class JwtAuthenticationFilterTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Spy
+    private ObjectMapper objectMapper =
+            JsonMapper.builder().findAndAddModules().build();
 
     @InjectMocks
     private JwtAuthenticationFilter jwtAuthenticationFilter;
@@ -176,5 +186,38 @@ class JwtAuthenticationFilterTest {
 
         verify(redisService).isTokenBlacklisted(token);
         verify(jwtService).extractEmail(token);
+    }
+
+    @Test
+    void shouldReturnStandardErrorBodyWhenTokenIsBlacklisted() throws Exception {
+
+        String token = "revoked-test-token";
+
+        when(redisService.isTokenBlacklisted(token)).thenReturn(true);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/api/notes");
+        request.addHeader("Authorization", "Bearer " + token);
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        FilterChain filterChain = (servletRequest, servletResponse) -> {
+            // The chain must not continue for a revoked token.
+        };
+
+        jwtAuthenticationFilter.doFilter(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        assertEquals(401, response.getStatus());
+        assertTrue(response.getContentType()
+                .startsWith(MediaType.APPLICATION_JSON_VALUE));
+        assertTrue(response.getContentAsString().contains("\"status\":401"));
+        assertTrue(response.getContentAsString().contains(
+                "Token has been revoked. Please log in again."
+        ));
+        assertTrue(response.getContentAsString().contains("\"path\":\"/api/notes\""));
+
+        verify(redisService).isTokenBlacklisted(token);
+        verifyNoInteractions(jwtService, userRepository);
     }
 }

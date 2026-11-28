@@ -32,11 +32,20 @@ import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
 
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -45,7 +54,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.fundoonotes.redis.RedisService;
 
@@ -63,6 +74,12 @@ class SecurityConfigTest {
 
     @Autowired
     private WebApplicationContext webApplicationContext;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private JwtAuthenticationFilter jwtAuthenticationFilter;
 
     private MockMvc mockMvc;
 
@@ -134,7 +151,72 @@ class SecurityConfigTest {
     void protectedEndpointShouldRejectRequestWithoutToken() throws Exception {
 
         mockMvc.perform(get("/api/notes"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("Unauthorized"))
+                .andExpect(jsonPath("$.message").value("Unauthorized"))
+                .andExpect(jsonPath("$.path").value("/api/notes"))
+                .andExpect(jsonPath("$.validationErrors").isEmpty());
+    }
+
+    @Test
+    void invalidTokenShouldReturnStandardUnauthorizedBody() throws Exception {
+
+        String token = "invalid-token";
+        when(redisService.isTokenBlacklisted(token)).thenReturn(false);
+        when(jwtService.extractEmail(token))
+                .thenThrow(new IllegalArgumentException("bad-signature-detail"));
+
+        mockMvc.perform(get("/api/notes")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value("Unauthorized"))
+                .andExpect(jsonPath("$.path").value("/api/notes"));
+    }
+
+    @Test
+    void expiredTokenShouldReturnStandardUnauthorizedBody() throws Exception {
+
+        String token = "expired-token";
+        String email = "owner@example.com";
+
+        User user = new User();
+        user.setId(7L);
+        user.setEmail(email);
+        user.setPassword("encoded-password");
+
+        when(redisService.isTokenBlacklisted(token)).thenReturn(false);
+        when(jwtService.extractEmail(token)).thenReturn(email);
+        when(userRepository.findByEmail(email)).thenReturn(java.util.Optional.of(user));
+        when(jwtService.isTokenValid(token, email)).thenReturn(false);
+
+        mockMvc.perform(get("/api/notes")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value("Unauthorized"))
+                .andExpect(jsonPath("$.path").value("/api/notes"));
+    }
+
+    @Test
+    void blacklistedTokenShouldReturnStandardUnauthorizedBody() throws Exception {
+
+        String token = "revoked-token";
+        when(redisService.isTokenBlacklisted(token)).thenReturn(true);
+
+        mockMvc.perform(get("/api/notes")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("Unauthorized"))
+                .andExpect(jsonPath("$.message").value(
+                        "Token has been revoked. Please log in again."))
+                .andExpect(jsonPath("$.path").value("/api/notes"));
     }
 
     @Test
@@ -220,5 +302,62 @@ class SecurityConfigTest {
                         "Access-Control-Allow-Credentials",
                         org.hamcrest.Matchers.nullValue()
                 ));
+    }
+
+    @Test
+    void corsConfigurationShouldUseAllConfiguredOrigins() {
+
+        SecurityConfig config = new SecurityConfig(
+                jwtAuthenticationFilter,
+                objectMapper
+        );
+        ReflectionTestUtils.setField(
+                config,
+                "allowedOrigins",
+                "http://localhost:5173, https://app.example.com"
+        );
+
+        CorsConfiguration corsConfiguration = config
+                .corsConfigurationSource()
+                .getCorsConfiguration(new MockHttpServletRequest());
+
+        assertEquals(
+                List.of("http://localhost:5173", "https://app.example.com"),
+                corsConfiguration.getAllowedOrigins()
+        );
+    }
+
+    @Test
+    void corsConfigurationShouldUseDefaultLocalOriginWhenBlank() {
+
+        SecurityConfig config = new SecurityConfig(
+                jwtAuthenticationFilter,
+                objectMapper
+        );
+        ReflectionTestUtils.setField(config, "allowedOrigins", "  ");
+
+        CorsConfiguration corsConfiguration = config
+                .corsConfigurationSource()
+                .getCorsConfiguration(new MockHttpServletRequest());
+
+        assertEquals(
+                List.of("http://localhost:5173"),
+                corsConfiguration.getAllowedOrigins()
+        );
+    }
+
+    @Test
+    void corsConfigurationShouldRejectWildcardOrigins() {
+
+        SecurityConfig config = new SecurityConfig(
+                jwtAuthenticationFilter,
+                objectMapper
+        );
+        ReflectionTestUtils.setField(config, "allowedOrigins", "*");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                config::corsConfigurationSource
+        );
     }
 }

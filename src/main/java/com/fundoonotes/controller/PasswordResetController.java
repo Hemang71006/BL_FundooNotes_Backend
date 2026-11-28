@@ -2,8 +2,10 @@ package com.fundoonotes.controller;
 
 import com.fundoonotes.dto.request.ForgotPasswordRequest;
 import com.fundoonotes.dto.request.ResetPasswordRequest;
+import com.fundoonotes.service.PasswordResetRateLimitService;
 import com.fundoonotes.service.PasswordResetService;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 import lombok.RequiredArgsConstructor;
@@ -17,10 +19,17 @@ import org.springframework.web.bind.annotation.*;
 public class PasswordResetController {
 
     private final PasswordResetService passwordResetService;
+    private final PasswordResetRateLimitService passwordResetRateLimitService;
+    private final HttpServletRequest httpServletRequest;
 
     @PostMapping("/forgot-password")
     public ResponseEntity<String> forgotPassword(
             @Valid @RequestBody ForgotPasswordRequest request) {
+
+        passwordResetRateLimitService.enforceForgotPasswordLimit(
+                request.getEmail(),
+                httpServletRequest.getRemoteAddr()
+        );
 
         passwordResetService.requestPasswordReset(
                 request.getEmail()

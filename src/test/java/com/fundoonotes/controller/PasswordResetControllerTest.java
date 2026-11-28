@@ -3,6 +3,7 @@ package com.fundoonotes.controller;
 import com.fundoonotes.redis.RedisService;
 import com.fundoonotes.repository.UserRepository;
 import com.fundoonotes.security.JwtService;
+import com.fundoonotes.service.PasswordResetRateLimitService;
 import com.fundoonotes.service.PasswordResetService;
 
 import org.junit.jupiter.api.Test;
@@ -18,8 +19,10 @@ import org.springframework.web.server.ResponseStatusException;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(PasswordResetController.class)
@@ -31,6 +34,9 @@ class PasswordResetControllerTest {
 
     @MockitoBean
     private PasswordResetService passwordResetService;
+
+    @MockitoBean
+    private PasswordResetRateLimitService passwordResetRateLimitService;
 
     @MockitoBean
     private JwtService jwtService;
@@ -53,7 +59,60 @@ class PasswordResetControllerTest {
                         "If the email is registered, a password reset OTP has been sent."
                 ));
 
+        verify(passwordResetRateLimitService).enforceForgotPasswordLimit(
+                "user@example.com",
+                "127.0.0.1"
+        );
         verify(passwordResetService).requestPasswordReset("user@example.com");
+    }
+
+    @Test
+    void forgotPasswordShouldReturnStandardTooManyRequestsResponse()
+            throws Exception {
+
+        doThrow(new ResponseStatusException(
+                HttpStatus.TOO_MANY_REQUESTS,
+                "Too many password reset requests. Please try again later."
+        )).when(passwordResetRateLimitService)
+                .enforceForgotPasswordLimit(anyString(), anyString());
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"user@example.com"}
+                                """))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.status").value(429))
+                .andExpect(jsonPath("$.error").value("Too Many Requests"))
+                .andExpect(jsonPath("$.message").value(
+                        "Too many password reset requests. Please try again later."
+                ));
+
+        verifyNoInteractions(passwordResetService);
+    }
+
+    @Test
+    void forgotPasswordShouldReturnStandardResponseWhenRedisIsUnavailable()
+            throws Exception {
+
+        doThrow(new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Password reset is temporarily unavailable"
+        )).when(passwordResetRateLimitService)
+                .enforceForgotPasswordLimit(anyString(), anyString());
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"user@example.com"}
+                                """))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.message").value(
+                        "Password reset is temporarily unavailable"
+                ));
+
+        verifyNoInteractions(passwordResetService);
     }
 
     @Test

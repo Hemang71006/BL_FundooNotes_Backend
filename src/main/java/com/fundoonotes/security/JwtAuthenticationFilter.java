@@ -22,6 +22,8 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import tools.jackson.databind.ObjectMapper;
+
 import java.io.IOException;
 import java.util.List;
 
@@ -32,6 +34,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final RedisService redisService;
+    private final ObjectMapper objectMapper;
 
     @Override
     protected void doFilterInternal(
@@ -59,9 +62,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                 SecurityContextHolder.clearContext();
 
-                response.sendError(
+                SecurityErrorResponseWriter.write(
+                        objectMapper,
+                        response,
                         HttpServletResponse.SC_UNAUTHORIZED,
-                        "Token has been revoked. Please log in again."
+                        "Token has been revoked. Please log in again.",
+                        request.getRequestURI()
                 );
 
                 return;
