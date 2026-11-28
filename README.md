@@ -33,7 +33,7 @@ Part 1 consists of the following eight feature modules:
 
 Part 2 extends the application with messaging systems, caching, batch processing, aspect-oriented programming, frontend access control, reminders, and advanced architecture integration.
 
-It consists of the following nine feature modules:
+It consists of the following ten feature modules:
 
 | Feature | Feature Name | Description |
 |---|---|---|
@@ -46,6 +46,7 @@ It consists of the following nine feature modules:
 | 15 | Advanced Architecture Integration | Integrates and verifies the advanced components, strengthens cross-feature communication, and explores Spring Cloud and distributed architecture concepts. |
 | 16 | CORS Configuration | Restricts browser access to the configured React frontend origin without weakening JWT protection. |
 | 17 | Reminder Integration | Adds owner-scoped note reminders with `Asia/Kolkata` validation, RabbitMQ wake-ups, and MySQL-backed recovery. |
+| 18 | Backend Improvements | Strengthens shared email sender configuration and JMS email reliability, improves password recovery and OTP email handling, and adds Spring Batch multipart file validation and error handling. |
 
 ### Part 2 – Key Concepts
 
