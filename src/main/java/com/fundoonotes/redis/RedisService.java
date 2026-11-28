@@ -5,8 +5,13 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.data.redis.serializer.GenericToStringSerializer;
+import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.stereotype.Service;
 
 // Provides reusable operations for storing temporary data in Redis.
@@ -15,6 +20,19 @@ public class RedisService {
 
     private static final String OTP_PREFIX = "fundoo:otp:";
     private static final String BLACKLIST_PREFIX = "fundoo:blacklist:";
+    private static final String RATE_LIMIT_PREFIX = "fundoo:ratelimit:";
+
+    private static final RedisScript<Long> RATE_LIMIT_SCRIPT =
+            new DefaultRedisScript<>("""
+                    local current = redis.call('INCR', KEYS[1])
+                    if current == 1 then
+                        redis.call('PEXPIRE', KEYS[1], ARGV[1])
+                    end
+                    return current
+                    """, Long.class);
+
+    private static final RedisSerializer<Long> LONG_SERIALIZER =
+            new GenericToStringSerializer<>(Long.class);
 
     private final RedisTemplate<String, String> redisTemplate;
 
@@ -76,13 +94,61 @@ public class RedisService {
         redisTemplate.delete(BLACKLIST_PREFIX + tokenHash);
     }
 
+    // Atomically increments a fixed-window counter and sets its expiry on first use.
+    public long consumeRateLimit(
+            String namespace,
+            String subject,
+            Duration window
+    ) {
+        if (namespace == null || namespace.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Rate limit namespace must not be blank"
+            );
+        }
+
+        if (subject == null || subject.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Rate limit subject must not be blank"
+            );
+        }
+
+        if (window == null || window.isZero() || window.isNegative()) {
+            throw new IllegalArgumentException(
+                    "Rate limit window must be positive"
+            );
+        }
+
+        String key = RATE_LIMIT_PREFIX + namespace + ":" + subject;
+
+        Long count = redisTemplate.execute(
+                RATE_LIMIT_SCRIPT,
+                LONG_SERIALIZER,
+                LONG_SERIALIZER,
+                List.of(key),
+                window.toMillis()
+        );
+
+        if (count == null) {
+            throw new IllegalStateException(
+                    "Redis rate limit counter returned no value"
+            );
+        }
+
+        return count;
+    }
+
     // Hashes tokens so the original JWT is not stored in Redis.
     private String hashToken(String token) {
+        return hashValue(token);
+    }
+
+    // Hashes sensitive subjects before they are used in Redis keys.
+    public static String hashValue(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
 
             byte[] hash = digest.digest(
-                    token.getBytes(StandardCharsets.UTF_8)
+                    value.getBytes(StandardCharsets.UTF_8)
             );
 
             return HexFormat.of().formatHex(hash);

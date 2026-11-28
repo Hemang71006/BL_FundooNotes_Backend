@@ -2,11 +2,11 @@
 package com.fundoonotes.config;
 
 import com.fundoonotes.security.JwtAuthenticationFilter;
-
-import jakarta.servlet.http.HttpServletResponse;
+import com.fundoonotes.security.SecurityErrorResponseWriter;
 
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -19,6 +19,9 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -38,7 +41,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+    private static final String DEFAULT_LOCAL_ORIGIN = "http://localhost:5173";
+
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final ObjectMapper objectMapper;
+
+    @Value("${app.cors.allowed-origins:http://localhost:5173}")
+    private String allowedOrigins;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -72,13 +81,15 @@ public class SecurityConfig {
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
 
-                // Return HTTP 401 when an unauthenticated request accesses a protected endpoint.
+                // Return standard API error bodies for security-generated 401/403 responses.
                 .exceptionHandling(exception -> exception
-                        .authenticationEntryPoint((request, response, authException) ->
-                                response.sendError(
-                                        HttpServletResponse.SC_UNAUTHORIZED,
-                                        "Unauthorized"
-                                )
+                        .authenticationEntryPoint(
+                                SecurityErrorResponseWriter
+                                        .authenticationEntryPoint(objectMapper)
+                        )
+                        .accessDeniedHandler(
+                                SecurityErrorResponseWriter
+                                        .accessDeniedHandler(objectMapper)
                         )
                 )
 
@@ -94,8 +105,24 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
+        List<String> configuredOrigins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList();
+
+        if (configuredOrigins.isEmpty()) {
+            configuredOrigins = List.of(DEFAULT_LOCAL_ORIGIN);
+        }
+
+        if (configuredOrigins.stream()
+                .anyMatch(origin -> origin.contains("*"))) {
+            throw new IllegalArgumentException(
+                    "Wildcard CORS origins are not allowed"
+            );
+        }
+
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("http://localhost:5173"));
+        configuration.setAllowedOrigins(configuredOrigins);
         configuration.setAllowedMethods(List.of(
                 "GET",
                 "POST",
