@@ -6,6 +6,7 @@ import com.fundoonotes.dto.response.UserResponse;
 import com.fundoonotes.entity.User;
 import com.fundoonotes.event.UserRegisteredEvent;
 import com.fundoonotes.repository.UserRepository;
+import com.fundoonotes.service.EmailVerificationService;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,6 +49,9 @@ class UserServiceImplTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private EmailVerificationService emailVerificationService;
+
     @InjectMocks
     private UserServiceImpl userService;
 
@@ -84,6 +88,7 @@ class UserServiceImplTest {
         assertEquals("Hemang", response.getFirstName());
         assertEquals("Shah", response.getLastName());
         assertEquals("hemang@example.com", response.getEmail());
+        assertFalse(response.isEmailVerified());
 
         verify(passwordEncoder).encode("MyPassword123");
 
@@ -92,6 +97,8 @@ class UserServiceImplTest {
         verify(eventPublisher).publishEvent(
                 any(UserRegisteredEvent.class)
         );
+
+        verify(emailVerificationService).sendVerificationEmail(any(User.class));
     }
 
     @Test
@@ -117,6 +124,8 @@ class UserServiceImplTest {
         verify(eventPublisher, never()).publishEvent(
                 any(UserRegisteredEvent.class)
         );
+
+        verify(emailVerificationService, never()).sendVerificationEmail(any(User.class));
     }
 
     @Test

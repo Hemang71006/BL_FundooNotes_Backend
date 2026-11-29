@@ -64,7 +64,8 @@ public class UserRegistrationJmsConsumer {
                 "Hello " + user.getFirstName() + ",\n\n" +
                         "Welcome to Fundoo Notes!\n\n" +
                         "Your account has been successfully registered.\n" +
-                        "You can now log in and start organizing your notes.\n\n" +
+                        "Please use the verification link sent to this address " +
+                        "before logging in.\n\n" +
                         "Regards,\nFundoo Notes Team"
         );
 

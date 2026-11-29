@@ -65,6 +65,15 @@ public class AuthServiceImpl implements AuthService {
             );
         }
 
+        // Check verification only after credentials succeed so login responses do
+        // not reveal which registered accounts are pending verification.
+        if (Boolean.FALSE.equals(user.getEmailVerified())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Email verification required. Please verify your account before logging in."
+            );
+        }
+
         // Generate a JWT token after successful authentication.
         String token = jwtService.generateToken(user.getEmail());
 

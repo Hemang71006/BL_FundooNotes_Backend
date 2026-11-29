@@ -78,7 +78,8 @@ class UserControllerTest {
                 "Hemang",
                 "Shah",
                 "hemang@example.com",
-                LocalDateTime.now()
+                LocalDateTime.now(),
+                false
         );
 
         when(userService.registerUser(any(RegisterRequest.class)))
