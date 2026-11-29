@@ -35,4 +35,7 @@ public class UserResponse {
 
     // Date and time when the account was created.
     private LocalDateTime createdAt;
+
+    // Whether the account's email address has been verified.
+    private boolean emailVerified;
 }

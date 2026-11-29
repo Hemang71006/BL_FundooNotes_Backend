@@ -51,6 +51,11 @@ public class User {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    // Null is treated as verified so accounts created before this feature keep working.
+    // New registrations are explicitly stored as false until the email link is used.
+    @Column(name = "email_verified")
+    private Boolean emailVerified;
+
     // Automatically sets the creation time before inserting a new user.
     @PrePersist
     public void setCreationTime() {

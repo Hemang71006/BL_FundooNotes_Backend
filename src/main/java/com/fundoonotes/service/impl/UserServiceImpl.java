@@ -6,6 +6,7 @@ import com.fundoonotes.dto.response.UserResponse;
 import com.fundoonotes.entity.User;
 import com.fundoonotes.event.UserRegisteredEvent;
 import com.fundoonotes.repository.UserRepository;
+import com.fundoonotes.service.EmailVerificationService;
 import com.fundoonotes.service.UserService;
 
 import lombok.RequiredArgsConstructor;
@@ -45,6 +46,8 @@ public class UserServiceImpl implements UserService {
 
     private final ApplicationEventPublisher eventPublisher;
 
+    private final EmailVerificationService emailVerificationService;
+
     @Override
     @Transactional
     public UserResponse registerUser(RegisterRequest request) {
@@ -75,7 +78,15 @@ public class UserServiceImpl implements UserService {
                 passwordEncoder.encode(request.getPassword())
         );
 
+        // New accounts cannot authenticate until the emailed link is used.
+        // Existing rows with a null value remain verified for backward compatibility.
+        user.setEmailVerified(false);
+
         User savedUser = userRepository.save(user);
+
+        // Sending inside the registration transaction ensures that a mail outage
+        // does not leave a pending account with no verification email.
+        emailVerificationService.sendVerificationEmail(savedUser);
 
         logger.info(
                 "User registration successful: userId={}",
@@ -94,7 +105,8 @@ public class UserServiceImpl implements UserService {
                 savedUser.getFirstName(),
                 savedUser.getLastName(),
                 savedUser.getEmail(),
-                savedUser.getCreatedAt()
+                savedUser.getCreatedAt(),
+                !Boolean.FALSE.equals(savedUser.getEmailVerified())
         );
     }
 }

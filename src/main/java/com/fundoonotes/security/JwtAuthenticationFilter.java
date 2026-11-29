@@ -85,6 +85,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if (user != null
                         && jwtService.isTokenValid(token, user.getEmail())) {
 
+                    // A token issued before verification must not grant access
+                    // while the account is still pending.
+                    if (Boolean.FALSE.equals(user.getEmailVerified())) {
+                        SecurityContextHolder.clearContext();
+
+                        SecurityErrorResponseWriter.write(
+                                objectMapper,
+                                response,
+                                HttpServletResponse.SC_FORBIDDEN,
+                                "Email verification required. Please verify your account.",
+                                request.getRequestURI()
+                        );
+
+                        return;
+                    }
+
                     UserDetails userDetails =
                             org.springframework.security.core.userdetails.User
                                     .withUsername(user.getEmail())
