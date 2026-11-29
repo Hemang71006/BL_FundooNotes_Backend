@@ -74,7 +74,8 @@ class RedisCacheIntegrationTest {
                 false,
                 false,
                 now,
-                now
+                now,
+                "#fff8e1"
         );
 
         try {
@@ -88,6 +89,7 @@ class RedisCacheIntegrationTest {
             assertEquals(note.getDescription(), cached.getDescription());
             assertEquals(note.isPinned(), cached.isPinned());
             assertEquals(note.getUpdatedAt(), cached.getUpdatedAt());
+            assertEquals(note.getColor(), cached.getColor());
         } finally {
             cache.evict(key);
         }

@@ -64,6 +64,7 @@ public class NoteServiceImpl implements NoteService {
         Note note = new Note();
         note.setTitle(request.getTitle().trim());
         note.setDescription(request.getDescription());
+        note.setColor(cleanColor(request.getColor()));
         note.setUser(user);
 
         Note savedNote = noteRepository.save(note);
@@ -152,6 +153,7 @@ public class NoteServiceImpl implements NoteService {
 
         note.setTitle(request.getTitle().trim());
         note.setDescription(request.getDescription());
+        note.setColor(cleanColor(request.getColor()));
 
         Note updatedNote = noteRepository.save(note);
 
@@ -326,6 +328,11 @@ public class NoteServiceImpl implements NoteService {
                 ));
     }
 
+    // Treats a blank colour as "no colour" instead of storing an empty string.
+    private String cleanColor(String color) {
+        return color == null || color.isBlank() ? null : color.trim();
+    }
+
     // Converts a Note entity into a safe API response DTO.
     private NoteResponse mapToResponse(Note note) {
 
@@ -337,7 +344,8 @@ public class NoteServiceImpl implements NoteService {
                 note.isArchived(),
                 note.isTrashed(),
                 note.getCreatedAt(),
-                note.getUpdatedAt()
+                note.getUpdatedAt(),
+                note.getColor()
         );
     }
 }

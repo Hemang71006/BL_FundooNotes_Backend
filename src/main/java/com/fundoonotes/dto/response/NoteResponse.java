@@ -29,4 +29,5 @@ public class NoteResponse {
     private boolean trashed;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private String color;
 }

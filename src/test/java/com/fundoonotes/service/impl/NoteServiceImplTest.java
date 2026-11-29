@@ -70,6 +70,7 @@ class NoteServiceImplTest {
         note.setId(10L);
         note.setTitle("Study Java");
         note.setDescription("Learn Spring Boot");
+        note.setColor("#e8f0fe");
         note.setUser(user);
         note.setPinned(false);
         note.setArchived(false);
@@ -87,6 +88,7 @@ class NoteServiceImplTest {
         NoteRequest request = new NoteRequest();
         request.setTitle("Study Java");
         request.setDescription("Learn Spring Boot");
+        request.setColor("#fff3c4");
 
         when(noteRepository.save(any(Note.class)))
                 .thenAnswer(invocation -> {
@@ -103,8 +105,31 @@ class NoteServiceImplTest {
         assertEquals(10L, response.getId());
         assertEquals("Study Java", response.getTitle());
         assertEquals("Learn Spring Boot", response.getDescription());
+        assertEquals("#fff3c4", response.getColor());
 
         verify(noteRepository).save(any(Note.class));
+    }
+
+    @Test
+    void shouldUpdateNoteColorAndClearBlankColor() {
+        NoteRequest request = new NoteRequest();
+        request.setTitle("Updated title");
+        request.setDescription("Updated description");
+        request.setColor("   ");
+
+        when(noteRepository.findByIdAndUser_Id(10L, 1L))
+                .thenReturn(Optional.of(note));
+        when(noteRepository.save(any(Note.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        NoteResponse cleared = noteService.updateNote(10L, request, email);
+
+        assertNull(cleared.getColor());
+
+        request.setColor("#d3e3fd");
+        NoteResponse recolored = noteService.updateNote(10L, request, email);
+
+        assertEquals("#d3e3fd", recolored.getColor());
     }
 
     @Test
@@ -118,6 +143,7 @@ class NoteServiceImplTest {
 
         assertEquals(1, responses.size());
         assertEquals("Study Java", responses.get(0).getTitle());
+        assertEquals("#e8f0fe", responses.get(0).getColor());
         assertFalse(responses.get(0).isArchived());
         assertFalse(responses.get(0).isTrashed());
     }

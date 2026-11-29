@@ -55,6 +55,10 @@ public class Note {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    // Optional user-selected card colour as a seven-character hex value.
+    @Column(length = 7)
+    private String color;
+
     @Column(name = "is_pinned", nullable = false)
     private boolean pinned = false;
 
