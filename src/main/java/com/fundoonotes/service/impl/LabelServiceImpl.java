@@ -51,7 +51,7 @@ public class LabelServiceImpl implements LabelService {
 
         Label label = new Label();
         label.setName(name);
-        label.setColor(request.getColor());
+        label.setColor(cleanColor(request.getColor()));
         label.setUser(user);
 
         return toResponse(labelRepository.save(label));
@@ -84,7 +84,7 @@ public class LabelServiceImpl implements LabelService {
         }
 
         label.setName(name);
-        label.setColor(request.getColor());
+        label.setColor(cleanColor(request.getColor()));
 
         return toResponse(labelRepository.save(label));
     }
@@ -161,6 +161,10 @@ public class LabelServiceImpl implements LabelService {
         return noteRepository.findByIdAndUser_Id(noteId, userId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Note not found"));
+    }
+
+    private String cleanColor(String color) {
+        return color == null || color.isBlank() ? null : color.trim();
     }
 
     private LabelResponse toResponse(Label label) {

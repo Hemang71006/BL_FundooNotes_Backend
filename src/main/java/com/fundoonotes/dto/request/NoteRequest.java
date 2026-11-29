@@ -2,6 +2,7 @@
 package com.fundoonotes.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import lombok.Getter;
@@ -30,4 +31,11 @@ public class NoteRequest {
 
     @Size(max = 5000, message = "Description cannot exceed 5000 characters")
     private String description;
+
+    // Empty is allowed so clearing a colour simply omits it.
+    @Pattern(
+            regexp = "^$|^#[0-9A-Fa-f]{6}$",
+            message = "Color must be a 7-character hex value such as #ffffff"
+    )
+    private String color;
 }

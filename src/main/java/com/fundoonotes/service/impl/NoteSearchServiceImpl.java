@@ -92,6 +92,7 @@ public class NoteSearchServiceImpl implements NoteSearchService {
                 note.isArchived(),
                 note.isTrashed(),
                 note.getCreatedAt(),
-                note.getUpdatedAt());
+                note.getUpdatedAt(),
+                note.getColor());
     }
 }

@@ -1,6 +1,7 @@
 package com.fundoonotes.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
@@ -24,6 +25,9 @@ public class LabelRequest {
     @Size(max = 50, message = "Label name cannot exceed 50 characters")
     private String name;
 
-    @Size(max = 7, message = "Color cannot exceed 7 characters")
+    @Pattern(
+            regexp = "^$|^#[0-9A-Fa-f]{6}$",
+            message = "Color must be a 7-character hex value such as #ffffff"
+    )
     private String color;
 }
