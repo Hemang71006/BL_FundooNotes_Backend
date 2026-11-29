@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.validation.Valid;
@@ -104,6 +105,20 @@ class GlobalExceptionHandlerTest {
                         .value("Request body is missing or contains invalid JSON"));
     }
 
+    // Tests whether oversized multipart uploads return HTTP 413.
+    @Test
+    void shouldHandleMaxUploadSizeExceeded() throws Exception {
+
+        mockMvc.perform(get("/test/upload-too-large"))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.status").value(413))
+                .andExpect(jsonPath("$.error").value("Content Too Large"))
+                .andExpect(jsonPath("$.message")
+                        .value("Uploaded file exceeds the maximum allowed size"))
+                .andExpect(jsonPath("$.path")
+                        .value("/test/upload-too-large"));
+    }
+
     // Tests whether unexpected exceptions return HTTP 500.
     @Test
     void shouldHandleUnexpectedException() throws Exception {
@@ -138,6 +153,13 @@ class GlobalExceptionHandlerTest {
                     HttpStatus.NOT_FOUND,
                     "Note not found"
             );
+        }
+
+        // Endpoint that triggers an oversized upload exception.
+        @GetMapping("/test/upload-too-large")
+        public String uploadTooLarge() {
+
+            throw new MaxUploadSizeExceededException(1_048_576L);
         }
 
         // Endpoint that triggers an unexpected server exception.
