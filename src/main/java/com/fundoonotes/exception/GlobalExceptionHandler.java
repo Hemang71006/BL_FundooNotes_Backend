@@ -19,6 +19,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.slf4j.Logger;
@@ -77,6 +78,25 @@ public class GlobalExceptionHandler {
         return createErrorResponse(
                 HttpStatus.BAD_REQUEST,
                 "Request body is missing or contains invalid JSON",
+                request.getRequestURI(),
+                new LinkedHashMap<>()
+        );
+    }
+
+    // Handles multipart uploads rejected before reaching a controller.
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleMaxUploadSizeExceeded(
+            MaxUploadSizeExceededException exception,
+            HttpServletRequest request) {
+
+        logger.warn(
+                "Upload rejected because it exceeded the maximum size for path={}",
+                request.getRequestURI()
+        );
+
+        return createErrorResponse(
+                HttpStatus.PAYLOAD_TOO_LARGE,
+                "Uploaded file exceeds the maximum allowed size",
                 request.getRequestURI(),
                 new LinkedHashMap<>()
         );
