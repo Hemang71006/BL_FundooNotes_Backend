@@ -73,4 +73,30 @@ class UserRepositoryTest {
         // Verify that an unknown email does not exist.
         assertFalse(userRepository.existsByEmail("unknown@example.com"));
     }
+
+    // Tests that the repository can count persisted users.
+    @Test
+    void countUsersAfterSave() {
+        long before = userRepository.count();
+        User user = new User();
+        user.setFirstName("Test");
+        user.setLastName("User");
+        user.setEmail("test@example.com");
+        user.setPassword("encoded-password");
+        userRepository.save(user);
+        assertEquals(before + 1, userRepository.count());
+    }
+
+    // Tests that deleting a user removes it from the repository.
+    @Test
+    void deleteUserRemovesIt() {
+        User user = new User();
+        user.setFirstName("Delete");
+        user.setLastName("Me");
+        user.setEmail("delete@example.com");
+        user.setPassword("encoded-password");
+        User saved = userRepository.save(user);
+        userRepository.delete(saved);
+        assertFalse(userRepository.existsByEmail("delete@example.com"));
+    }
 }

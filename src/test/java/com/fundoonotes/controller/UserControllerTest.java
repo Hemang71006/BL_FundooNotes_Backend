@@ -126,4 +126,20 @@ class UserControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
     }
+
+    // Tests that a blank email is rejected.
+    @Test
+    void registerUserWithBlankEmail() throws Exception {
+
+        RegisterRequest request = new RegisterRequest();
+        request.setFirstName("Hemang");
+        request.setLastName("Shah");
+        request.setEmail(" ");
+        request.setPassword("MyPassword123");
+
+        mockMvc.perform(post("/api/users/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
 }

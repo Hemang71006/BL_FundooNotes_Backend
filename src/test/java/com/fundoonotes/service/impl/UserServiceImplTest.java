@@ -144,4 +144,49 @@ class UserServiceImplTest {
         // Confirm that the returned email is lowercase and trimmed.
         assertEquals("hemang@example.com", response.getEmail());
     }
+
+    // Tests that leading and trailing spaces are trimmed from names.
+    @Test
+    void registerUserTrimsNames() {
+
+        RegisterRequest request = new RegisterRequest();
+        request.setFirstName("  Hemang  ");
+        request.setLastName("  Shah  ");
+        request.setEmail("hemang@example.com");
+        request.setPassword("MyPassword123");
+
+        when(userRepository.existsByEmail("hemang@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("MyPassword123")).thenReturn("encoded-password");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User user = invocation.getArgument(0);
+            user.setId(3L);
+            user.setCreatedAt(LocalDateTime.now());
+            return user;
+        });
+
+        UserResponse response = userService.registerUser(request);
+
+        assertEquals("Hemang", response.getFirstName());
+        assertEquals("Shah", response.getLastName());
+    }
+
+    // Tests that a duplicate email produces a conflict status code.
+    @Test
+    void registerUserDuplicateEmailHasConflictStatus() {
+
+        RegisterRequest request = new RegisterRequest();
+        request.setFirstName("Hemang");
+        request.setLastName("Shah");
+        request.setEmail("hemang@example.com");
+        request.setPassword("MyPassword123");
+
+        when(userRepository.existsByEmail("hemang@example.com")).thenReturn(true);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> userService.registerUser(request)
+        );
+
+        assertEquals(409, exception.getStatusCode().value());
+    }
 }
