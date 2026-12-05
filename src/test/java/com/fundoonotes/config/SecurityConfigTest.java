@@ -89,4 +89,30 @@ class SecurityConfigTest {
         mockMvc.perform(get("/api/notes"))
                 .andExpect(status().isUnauthorized());
     }
+
+    // Tests that a protected endpoint rejects a request with an invalid token.
+    @Test
+    void protectedEndpointShouldRejectRequestWithInvalidToken() throws Exception {
+
+        mockMvc.perform(get("/api/notes")
+                        .header("Authorization", "Bearer invalid-token"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // Tests that a protected endpoint rejects a request with a malformed token.
+    @Test
+    void protectedEndpointShouldRejectRequestWithMalformedToken() throws Exception {
+
+        mockMvc.perform(get("/api/notes")
+                        .header("Authorization", "Bearer not-a-jwt"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // Tests that another protected endpoint requires authentication.
+    @Test
+    void userEndpointShouldRequireAuthentication() throws Exception {
+
+        mockMvc.perform(get("/api/users/1"))
+                .andExpect(status().isUnauthorized());
+    }
 }

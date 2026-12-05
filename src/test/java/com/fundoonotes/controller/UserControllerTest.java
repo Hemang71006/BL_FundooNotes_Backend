@@ -138,4 +138,20 @@ class UserControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
     }
+
+    // Tests that a blank last name is rejected by validation.
+    @Test
+    void registerUserWithBlankLastName() throws Exception {
+
+        RegisterRequest request = new RegisterRequest();
+        request.setFirstName("Hemang");
+        request.setLastName(" ");
+        request.setEmail("hemang@example.com");
+        request.setPassword("MyPassword123");
+
+        mockMvc.perform(post("/api/users/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
 }
