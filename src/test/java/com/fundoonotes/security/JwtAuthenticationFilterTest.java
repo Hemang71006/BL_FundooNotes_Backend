@@ -163,4 +163,27 @@ class JwtAuthenticationFilterTest {
 
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
+
+    // Tests that the filter does not authenticate when the user is not found.
+    @Test
+    void shouldNotAuthenticateWhenUserIsNotFoundInDatabase() throws Exception {
+
+        String token = "valid-test-token";
+        String email = "hemang@example.com";
+
+        when(jwtService.extractEmail(token)).thenReturn(email);
+        when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + token);
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        FilterChain filterChain = (servletRequest, servletResponse) -> {
+        };
+
+        jwtAuthenticationFilter.doFilter(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
 }
