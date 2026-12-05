@@ -114,4 +114,37 @@ class AuthControllerTest {
                         .content(requestBody))
                 .andExpect(status().isBadRequest());
     }
+
+    // Tests that a blank email address is rejected by validation.
+    @Test
+    void loginWithBlankEmail() throws Exception {
+
+        String requestBody = """
+                {
+                    "email": "   ",
+                    "password": "Password@123"
+                }
+                """;
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isBadRequest());
+    }
+
+    // Tests that a missing password is rejected by validation.
+    @Test
+    void loginWithMissingPassword() throws Exception {
+
+        String requestBody = """
+                {
+                    "email": "hemang@example.com"
+                }
+                """;
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isBadRequest());
+    }
 }
