@@ -1,0 +1,137 @@
+package com.fundoonotes.controller;
+
+import com.fundoonotes.service.PasswordResetService;
+
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
+
+import tools.jackson.databind.ObjectMapper;
+
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.verify;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/**
+ * Project Name : Fundoo Notes Backend
+ * Module       : Password Recovery - Controller Test
+ * Author       : Hemang
+ * Date         : 14-11-2026
+ *
+ * Description:
+ * Tests the PasswordResetController endpoints using a standalone MockMvc.
+ * Verifies forgot-password and reset-password responses together with DTO
+ * validation failures and service interactions.
+ */
+
+@ExtendWith(MockitoExtension.class)
+class PasswordResetControllerTest {
+
+    // Mocks the password reset service so no email or database is used.
+    @Mock
+    private PasswordResetService passwordResetService;
+
+    private MockMvc mockMvc;
+
+    // Converts Java objects into JSON request bodies.
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    // Provides the Jakarta Validator used for @Valid request validation.
+    private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+
+    // Builds the controller with validation support.
+    @BeforeEach
+    void setUp() {
+
+        PasswordResetController controller = new PasswordResetController(passwordResetService);
+
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setValidator(new SpringValidatorAdapter(validator))
+                .build();
+    }
+
+    // Tests that a valid forgot-password request returns HTTP 200.
+    @Test
+    void forgotPasswordReturnsOk() throws Exception {
+
+        doNothing().when(passwordResetService).requestPasswordReset("hemang@example.com");
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"hemang@example.com\"}"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(
+                        "If the email is registered, a password reset link has been sent."));
+
+        verify(passwordResetService).requestPasswordReset("hemang@example.com");
+    }
+
+    // Tests that an invalid email address is rejected with HTTP 400.
+    @Test
+    void forgotPasswordWithInvalidEmailReturnsBadRequest() throws Exception {
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"invalid-email\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    // Tests that a blank email is rejected with HTTP 400.
+    @Test
+    void forgotPasswordWithBlankEmailReturnsBadRequest() throws Exception {
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    // Tests that a valid reset request returns HTTP 200 and a success message.
+    @Test
+    void resetPasswordReturnsOk() throws Exception {
+
+        doNothing().when(passwordResetService).resetPassword(anyString(), anyString());
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"raw-token\",\"newPassword\":\"Password@123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("Password has been reset successfully"));
+
+        verify(passwordResetService).resetPassword("raw-token", "Password@123");
+    }
+
+    // Tests that a blank reset token is rejected with HTTP 400.
+    @Test
+    void resetPasswordWithBlankTokenReturnsBadRequest() throws Exception {
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"   \",\"newPassword\":\"Password@123\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    // Tests that a new password shorter than eight characters is rejected.
+    @Test
+    void resetPasswordWithShortPasswordReturnsBadRequest() throws Exception {
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"raw-token\",\"newPassword\":\"short\"}"))
+                .andExpect(status().isBadRequest());
+    }
+}

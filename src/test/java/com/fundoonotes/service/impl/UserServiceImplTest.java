@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 /**
@@ -143,5 +144,45 @@ class UserServiceImplTest {
 
         // Confirm that the returned email is lowercase and trimmed.
         assertEquals("hemang@example.com", response.getEmail());
+    }
+
+    // Tests that registration rejects a null registration request.
+    @Test
+    void registerUserWithNullRequest() {
+
+        assertThrows(
+                NullPointerException.class,
+                () -> userService.registerUser(null)
+        );
+    }
+
+    // Tests that first and last names are trimmed before saving the user.
+    @Test
+    void registerUserTrimsNamesBeforeSaving() {
+
+        RegisterRequest request = new RegisterRequest();
+        request.setFirstName("  Hemang  ");
+        request.setLastName("  Shah  ");
+        request.setEmail("hemang@example.com");
+        request.setPassword("MyPassword123");
+
+        when(userRepository.existsByEmail("hemang@example.com"))
+                .thenReturn(false);
+        when(passwordEncoder.encode("MyPassword123"))
+                .thenReturn("encoded-password");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User user = invocation.getArgument(0);
+            user.setId(1L);
+            user.setCreatedAt(LocalDateTime.now());
+            return user;
+        });
+
+        userService.registerUser(request);
+
+        // Verify the saved user has trimmed first and last names.
+        verify(userRepository).save(argThat(user ->
+                "Hemang".equals(user.getFirstName())
+                        && "Shah".equals(user.getLastName())
+        ));
     }
 }
