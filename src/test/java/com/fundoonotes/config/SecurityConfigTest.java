@@ -2,10 +2,12 @@
 package com.fundoonotes.config;
 
 import com.fundoonotes.controller.AuthController;
+import com.fundoonotes.controller.PasswordResetController;
 import com.fundoonotes.repository.UserRepository;
 import com.fundoonotes.security.JwtAuthenticationFilter;
 import com.fundoonotes.security.JwtService;
 import com.fundoonotes.service.AuthService;
+import com.fundoonotes.service.PasswordResetService;
 
 import com.fundoonotes.dto.request.LoginRequest;
 import com.fundoonotes.dto.response.LoginResponse;
@@ -38,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Verifies public login access and protection of secured endpoints.
  */
 
-@WebMvcTest(AuthController.class)
+@WebMvcTest({AuthController.class, PasswordResetController.class})
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 @AutoConfigureMockMvc
 class SecurityConfigTest {
@@ -48,6 +50,10 @@ class SecurityConfigTest {
 
     @MockitoBean
     private AuthService authService;
+
+    // Mock the password reset service used by the recovery endpoints.
+    @MockitoBean
+    private PasswordResetService passwordResetService;
 
     // Mock the JWT service used internally by the real JWT filter.
     @MockitoBean
@@ -88,5 +94,51 @@ class SecurityConfigTest {
 
         mockMvc.perform(get("/api/notes"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // Tests that a protected endpoint rejects a request with an invalid token.
+    @Test
+    void protectedEndpointShouldRejectRequestWithInvalidToken() throws Exception {
+
+        mockMvc.perform(get("/api/notes")
+                        .header("Authorization", "Bearer invalid-token"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // Tests that a protected endpoint rejects a request with a malformed token.
+    @Test
+    void protectedEndpointShouldRejectRequestWithMalformedToken() throws Exception {
+
+        mockMvc.perform(get("/api/notes")
+                        .header("Authorization", "Bearer not-a-jwt"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // Tests that another protected endpoint requires authentication.
+    @Test
+    void userEndpointShouldRequireAuthentication() throws Exception {
+
+        mockMvc.perform(get("/api/users/1"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // Tests that the forgot-password endpoint is publicly accessible.
+    @Test
+    void forgotPasswordEndpointShouldBePublic() throws Exception {
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"hemang@example.com\"}"))
+                .andExpect(status().isOk());
+    }
+
+    // Tests that the reset-password endpoint is publicly accessible.
+    @Test
+    void resetPasswordEndpointShouldBePublic() throws Exception {
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"raw-token\",\"newPassword\":\"Password@123\"}"))
+                .andExpect(status().isOk());
     }
 }

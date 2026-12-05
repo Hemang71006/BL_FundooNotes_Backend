@@ -199,4 +199,29 @@ class ReminderServiceImplTest {
 
         verify(eventPublisher, never()).publishEvent(any());
     }
+
+    // Tests that a null reminder time is rejected before publishing.
+    @Test
+    void shouldRejectNullReminderTime() {
+
+        ReminderRequest request = new ReminderRequest();
+        request.setReminderAt(null);
+
+        when(userRepository.findByEmail("test@example.com"))
+                .thenReturn(Optional.of(user));
+
+        when(noteRepository.findByIdAndUser_Id(15L, 5L))
+                .thenReturn(Optional.of(note));
+
+        assertThrows(
+                ResponseStatusException.class,
+                () -> reminderService.requestReminder(
+                        15L,
+                        request,
+                        "test@example.com"
+                )
+        );
+
+        verify(eventPublisher, never()).publishEvent(any());
+    }
 }
