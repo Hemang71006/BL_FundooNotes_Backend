@@ -23,6 +23,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -176,5 +177,79 @@ class JwtAuthenticationFilterTest {
 
         verify(redisService).isTokenBlacklisted(token);
         verify(jwtService).extractEmail(token);
+    }
+
+    // Tests that a revoked token is rejected with HTTP 401.
+    @Test
+    void shouldRejectBlacklistedToken() throws Exception {
+
+        String token = "revoked-test-token";
+
+        when(redisService.isTokenBlacklisted(token)).thenReturn(true);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + token);
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        FilterChain filterChain = (servletRequest, servletResponse) -> {
+            // Confirms that revoked requests never reach the filter chain.
+        };
+
+        jwtAuthenticationFilter.doFilter(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        assertEquals(401, response.getStatus());
+
+        verify(redisService).isTokenBlacklisted(token);
+        verifyNoInteractions(jwtService, userRepository);
+    }
+
+    // Tests that a non-Bearer authorization header is ignored.
+    @Test
+    void shouldIgnoreNonBearerAuthorizationHeader() throws Exception {
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Basic dXNlcjpwYXNz");
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        FilterChain filterChain = (servletRequest, servletResponse) -> {
+            // Confirms that basic auth headers pass through untouched.
+        };
+
+        jwtAuthenticationFilter.doFilter(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verifyNoInteractions(jwtService, userRepository, redisService);
+    }
+
+    // Tests that a token for an unknown user is not authenticated.
+    @Test
+    void shouldNotAuthenticateWhenUserIsUnknown() throws Exception {
+
+        String token = "orphan-test-token";
+        String email = "ghost@example.com";
+
+        when(redisService.isTokenBlacklisted(token)).thenReturn(false);
+        when(jwtService.extractEmail(token)).thenReturn(email);
+        when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + token);
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        FilterChain filterChain = (servletRequest, servletResponse) -> {
+            // Confirms that requests without a matching user continue anonymously.
+        };
+
+        jwtAuthenticationFilter.doFilter(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+
+        verify(redisService).isTokenBlacklisted(token);
+        verify(jwtService).extractEmail(token);
+        verify(userRepository).findByEmail(email);
     }
 }

@@ -15,7 +15,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import java.time.Duration;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -116,5 +120,39 @@ class AuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody))
                 .andExpect(status().isBadRequest());
+    }
+
+    // Tests that a valid logout request blacklists the presented token.
+    @Test
+    void logoutShouldBlacklistBearerToken() throws Exception {
+
+        when(jwtService.getRemainingValidity("test-jwt-token"))
+                .thenReturn(Duration.ofMinutes(5));
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header("Authorization", "Bearer test-jwt-token"))
+                .andExpect(status().isNoContent());
+
+        verify(redisService).blacklistToken(
+                eq("test-jwt-token"), eq(Duration.ofMinutes(5)));
+    }
+
+    // Tests that a non-Bearer authorization header is rejected with 401.
+    @Test
+    void logoutShouldRejectNonBearerHeader() throws Exception {
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header("Authorization", "Basic abc"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // Tests that a missing authorization header is handled without a token.
+    @Test
+    void logoutShouldRejectMissingHeader() throws Exception {
+
+        mockMvc.perform(post("/api/auth/logout"))
+                .andExpect(status().isInternalServerError());
+
+        org.mockito.Mockito.verifyNoInteractions(jwtService);
     }
 }

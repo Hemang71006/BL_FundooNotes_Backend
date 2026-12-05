@@ -44,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Project Name : Fundoo Notes Backend
  * Description  : Verifies note-list caching against real Redis and MySQL.
  * Author       : Hemang
- * Date         : 28-11-2026
+ * Date         : 14-11-2026
  */
 @SpringBootTest(properties = {
         "spring.data.redis.database=15",
@@ -323,5 +323,22 @@ class NotesRedisCacheIntegrationTest {
                 cache.evict(otherNoteId + ":" + otherEmail);
             }
         }
+    }
+
+    // Tests that a single note lookup is cached under the note id key.
+    @Test
+    void singleNoteLookupIsCached() {
+
+        noteService.getNoteById(noteId, email);
+
+        assertTrue(isCached("noteById", noteId + ":" + email));
+
+        NoteResponse first = noteService.getNoteById(noteId, email);
+        NoteResponse second = noteService.getNoteById(noteId, email);
+
+        assertEquals(first.getId(), second.getId());
+        assertEquals(first.getTitle(), second.getTitle());
+
+        assertTrue(isCached("noteById", noteId + ":" + email));
     }
 }

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Project Name : Fundoo Notes Backend
  * Description  : Verifies reminder validation uses Asia/Kolkata consistently.
  * Author       : Hemang
- * Date         : 27-11-2026
+ * Date         : 14-11-2026
  */
 class ReminderRequestValidationTest {
 
@@ -61,5 +61,63 @@ class ReminderRequestValidationTest {
         } finally {
             TimeZone.setDefault(originalTimeZone);
         }
+    }
+
+    // Tests that a missing reminder time violates the not-null rule.
+    @Test
+    void shouldRejectMissingReminderTime() {
+
+        Validator validator =
+                Validation.buildDefaultValidatorFactory().getValidator();
+
+        ReminderRequest request = new ReminderRequest();
+        request.setReminderAt(null);
+
+        Set<ConstraintViolation<ReminderRequest>> violations =
+                validator.validate(request);
+
+        // A null value violates both the not-null and future-time constraints.
+        assertEquals(2, violations.size());
+        assertTrue(violations.stream().allMatch(violation ->
+                violation.getPropertyPath().toString().equals("reminderAt")));
+    }
+
+    // Tests that a future time is accepted without any violations.
+    @Test
+    void shouldAcceptFutureReminderTime() {
+
+        Validator validator =
+                Validation.buildDefaultValidatorFactory().getValidator();
+
+        ReminderRequest request = new ReminderRequest();
+        request.setReminderAt(ReminderTime.now().plusHours(2));
+
+        assertTrue(validator.validate(request).isEmpty());
+    }
+
+    // Tests that a timestamp one day in the past is rejected.
+    @Test
+    void shouldRejectPastReminderTime() {
+
+        Validator validator =
+                Validation.buildDefaultValidatorFactory().getValidator();
+
+        ReminderRequest request = new ReminderRequest();
+        request.setReminderAt(ReminderTime.now().minusDays(1));
+
+        assertTrue(validator.validate(request).size() == 1);
+    }
+
+    // Tests that a far future reminder time is accepted.
+    @Test
+    void shouldAcceptFarFutureReminderTime() {
+
+        Validator validator =
+                Validation.buildDefaultValidatorFactory().getValidator();
+
+        ReminderRequest request = new ReminderRequest();
+        request.setReminderAt(ReminderTime.now().plusYears(1));
+
+        assertTrue(validator.validate(request).isEmpty());
     }
 }

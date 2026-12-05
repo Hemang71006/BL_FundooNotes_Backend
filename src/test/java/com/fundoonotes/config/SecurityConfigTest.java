@@ -52,7 +52,7 @@ import com.fundoonotes.redis.RedisService;
  * Project Name : Fundoo Notes Backend
  * Description  : Verifies public endpoints, JWT protection and CORS behavior.
  * Author       : Hemang
- * Date         : 27-11-2026
+ * Date         : 14-11-2026
  */
 
 @WebMvcTest({AuthController.class, BatchController.class})

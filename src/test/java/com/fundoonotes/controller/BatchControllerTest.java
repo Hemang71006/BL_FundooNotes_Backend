@@ -32,7 +32,7 @@ import static org.mockito.Mockito.when;
  * Project Name : Fundoo Notes Backend
  * Description  : Verifies batch endpoint authentication and ownership checks.
  * Author       : Hemang
- * Date         : 27-11-2026
+ * Date         : 14-11-2026
  */
 class BatchControllerTest {
 

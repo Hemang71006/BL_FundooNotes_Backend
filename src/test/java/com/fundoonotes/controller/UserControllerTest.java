@@ -25,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fundoonotes.security.JwtService;
 import com.fundoonotes.repository.UserRepository;
 import com.fundoonotes.redis.RedisService;
+
 /**
  * Project Name : Fundoo Notes Backend
  * Module       : User Management - Controller Test
@@ -47,9 +48,6 @@ class UserControllerTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @MockitoBean
-    private RedisService redisService;
-
     // Mocks the service because this test focuses only on the controller.
     @MockitoBean
     private UserService userService;
@@ -61,6 +59,10 @@ class UserControllerTest {
     // Provides a mock repository for the JWT authentication filter.
     @MockitoBean
     private UserRepository userRepository;
+
+    // Provides a mock Redis service for the JWT authentication filter.
+    @MockitoBean
+    private RedisService redisService;
 
     // Tests whether valid registration returns HTTP 201.
     @Test
@@ -133,6 +135,22 @@ class UserControllerTest {
         RegisterRequest request = new RegisterRequest();
         request.setFirstName(" ");
         request.setLastName("Shah");
+        request.setEmail("hemang@example.com");
+        request.setPassword("MyPassword123");
+
+        mockMvc.perform(post("/api/users/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    // Tests that a blank last name is rejected by validation.
+    @Test
+    void registerUserWithBlankLastName() throws Exception {
+
+        RegisterRequest request = new RegisterRequest();
+        request.setFirstName("Hemang");
+        request.setLastName(" ");
         request.setEmail("hemang@example.com");
         request.setPassword("MyPassword123");
 

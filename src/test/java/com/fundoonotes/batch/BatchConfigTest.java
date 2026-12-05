@@ -17,7 +17,7 @@ import static org.mockito.Mockito.when;
  * Project Name : Fundoo Notes Backend
  * Description  : Verifies batch listener cleanup of temporary import files.
  * Author       : Hemang
- * Date         : 27-11-2026
+ * Date         : 14-11-2026
  */
 class BatchConfigTest {
 
@@ -49,5 +49,40 @@ class BatchConfigTest {
                         .toJobParameters());
         when(execution.getStatus()).thenReturn(status);
         return execution;
+    }
+
+    // Tests that a job without a file path parameter is ignored safely.
+    @Test
+    void doesNothingWhenFilePathParameterIsMissing() {
+
+        JobExecution execution = mock(JobExecution.class);
+        when(execution.getJobParameters()).thenReturn(
+                new JobParametersBuilder().toJobParameters());
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                () -> new BatchConfig().deleteImportFileAfterJob().afterJob(execution));
+    }
+
+    // Tests that a missing temporary file does not fail the listener.
+    @Test
+    void handlesMissingFileGracefully() {
+
+        Path missingFile = Path.of("missing-fundoo-import-" + java.util.UUID.randomUUID() + ".xlsx");
+        JobExecution execution = executionFor(missingFile, BatchStatus.COMPLETED);
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                () -> new BatchConfig().deleteImportFileAfterJob().afterJob(execution));
+    }
+
+    // Tests that files are removed for a stopped job as well.
+    @Test
+    void deletesTemporaryImportAfterJobStops() throws Exception {
+
+        Path importFile = Files.createTempFile("fundoo-notes-stopped-", ".xlsx");
+        JobExecution execution = executionFor(importFile, BatchStatus.STOPPED);
+
+        new BatchConfig().deleteImportFileAfterJob().afterJob(execution);
+
+        assertFalse(Files.exists(importFile));
     }
 }
