@@ -163,4 +163,46 @@ class JwtAuthenticationFilterTest {
 
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
+
+    @Test
+    void shouldIgnoreNonBearerAuthorizationHeader() throws Exception {
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Basic dXNlcjpwYXNz");
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        FilterChain filterChain = (servletRequest, servletResponse) -> {
+            // Confirms that non-bearer requests continue unauthenticated.
+        };
+
+        jwtAuthenticationFilter.doFilter(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verifyNoInteractions(jwtService, userRepository);
+    }
+
+    @Test
+    void shouldNotAuthenticateWhenUserNoLongerExists() throws Exception {
+
+        String token = "valid-test-token";
+        String email = "missing@example.com";
+
+        when(jwtService.extractEmail(token)).thenReturn(email);
+        when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + token);
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        FilterChain filterChain = (servletRequest, servletResponse) -> {
+            // Confirms that the request continues when the user is absent.
+        };
+
+        jwtAuthenticationFilter.doFilter(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(userRepository).findByEmail(email);
+    }
 }

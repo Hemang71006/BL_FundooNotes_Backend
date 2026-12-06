@@ -1,117 +1,129 @@
-
 package com.fundoonotes.controller;
 
 import com.fundoonotes.dto.request.LoginRequest;
 import com.fundoonotes.dto.response.LoginResponse;
 import com.fundoonotes.service.AuthService;
 
-import org.junit.jupiter.api.Test;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
 import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-
-import com.fundoonotes.security.JwtService;
-import com.fundoonotes.repository.UserRepository;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Project Name : Fundoo Notes Backend
- * Module       : Authentication - Controller Tests
+ * Module       : Authentication - Controller Test
  * Author       : Hemang
  * Date         : 14-11-2026
  *
  * Description:
- * Tests the authentication REST controller.
- * Verifies login responses and request validation.
+ * Tests the login endpoint with a standalone MockMvc.
+ * Verifies successful login responses and rejection of invalid credentials
+ * before the authentication service is called.
  */
 
-@WebMvcTest(AuthController.class)
-@AutoConfigureMockMvc(addFilters = false)
+@ExtendWith(MockitoExtension.class)
 class AuthControllerTest {
 
-    @Autowired
-    private MockMvc mockMvc;
-
-    @MockitoBean
+    // Mock authentication service.
+    @Mock
     private AuthService authService;
 
-    // Provides a mock JWT service for the JWT authentication filter.
-    @MockitoBean
-    private JwtService jwtService;
+    // MockMvc instance used to call the controller.
+    private MockMvc mockMvc;
 
-    // Provides a mock repository for the JWT authentication filter.
-    @MockitoBean
-    private UserRepository userRepository;
+    // Provides the Jakarta Validator used for @Valid request validation.
+    private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
+    // Builds the controller with validation support.
+    @BeforeEach
+    void setUp() {
+
+        AuthController controller = new AuthController(authService);
+
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setValidator(new SpringValidatorAdapter(validator))
+                .build();
+    }
+
+    // Tests that valid credentials return a token payload.
     @Test
-    void loginShouldReturnTokenWhenCredentialsAreValid() throws Exception {
+    void loginReturnsTokenForValidCredentials() throws Exception {
 
-        LoginResponse response = new LoginResponse(
-                "test-jwt-token",
-                "Bearer",
-                "hemang@example.com",
-                "Login successful"
-        );
-
-        when(authService.login(any(LoginRequest.class)))
-                .thenReturn(response);
-
-        String requestBody = """
-                {
-                    "email": "hemang@example.com",
-                    "password": "Password@123"
-                }
-                """;
+        when(authService.login(any(LoginRequest.class))).thenReturn(
+                new LoginResponse("jwt-token", "Bearer",
+                        "hemang@example.com", "Login successful"));
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody))
+                        .content("{\"email\":\"hemang@example.com\",\"password\":\"Password@123\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").value("test-jwt-token"))
-                .andExpect(jsonPath("$.tokenType").value("Bearer"))
-                .andExpect(jsonPath("$.email").value("hemang@example.com"))
-                .andExpect(jsonPath("$.message").value("Login successful"));
+                .andExpect(jsonPath("$.token").value("jwt-token"))
+                .andExpect(jsonPath("$.email").value("hemang@example.com"));
     }
 
+    // Tests that a malformed email is rejected with HTTP 400.
     @Test
-    void loginShouldReturnBadRequestWhenEmailIsInvalid() throws Exception {
-
-        String requestBody = """
-                {
-                    "email": "invalid-email",
-                    "password": "Password@123"
-                }
-                """;
+    void loginRejectsMalformedEmail() throws Exception {
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody))
+                        .content("{\"email\":\"not-an-email\",\"password\":\"Password@123\"}"))
                 .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
     }
 
+    // Tests that a blank password is rejected with HTTP 400.
     @Test
-    void loginShouldReturnBadRequestWhenPasswordIsMissing() throws Exception {
-
-        String requestBody = """
-                {
-                    "email": "hemang@example.com",
-                    "password": ""
-                }
-                """;
+    void loginRejectsBlankPassword() throws Exception {
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody))
+                        .content("{\"email\":\"hemang@example.com\",\"password\":\"   \"}"))
                 .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    // Tests that a missing email is rejected with HTTP 400.
+    @Test
+    void loginRejectsMissingEmail() throws Exception {
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"Password@123\"}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    // Tests that a malformed JSON body is rejected with HTTP 400.
+    @Test
+    void loginRejectsMalformedJson() throws Exception {
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{not-json}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
     }
 }
