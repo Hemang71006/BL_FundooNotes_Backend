@@ -13,8 +13,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import jakarta.validation.Valid;
+import jakarta.validation.ConstraintViolationException;
+
+import java.util.Set;
 
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -118,6 +122,51 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.path").value("/test/unexpected"));
     }
 
+    // Tests that a database conflict returns HTTP 409.
+    @Test
+    void shouldHandleDataIntegrityViolation() throws Exception {
+
+        mockMvc.perform(get("/test/conflict"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.error").value("Conflict"))
+                .andExpect(jsonPath("$.message")
+                        .value("The request conflicts with existing data"))
+                .andExpect(jsonPath("$.path").value("/test/conflict"));
+    }
+
+    // Tests that an unsupported HTTP method returns HTTP 405.
+    @Test
+    void shouldHandleMethodNotSupported() throws Exception {
+
+        mockMvc.perform(get("/test/validate"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.error").value("Method Not Allowed"));
+    }
+
+    // Tests that a constraint violation returns HTTP 400.
+    @Test
+    void shouldHandleConstraintViolation() throws Exception {
+
+        mockMvc.perform(get("/test/constraint"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message")
+                        .value("Request validation failed"));
+    }
+
+    // Tests that a ResponseStatusException without a reason uses a safe message.
+    @Test
+    void shouldHandleResponseStatusExceptionWithoutReason() throws Exception {
+
+        mockMvc.perform(get("/test/no-reason"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message")
+                        .value("Request could not be processed"));
+    }
+
     // Temporary controller used only to test exception handling.
     @RestController
     static class TestController {
@@ -147,6 +196,27 @@ class GlobalExceptionHandlerTest {
             throw new IllegalStateException(
                     "Internal test exception"
             );
+        }
+
+        // Endpoint that triggers a database integrity conflict.
+        @GetMapping("/test/conflict")
+        public String conflict() {
+
+            throw new DataIntegrityViolationException("Duplicate value");
+        }
+
+        // Endpoint that triggers a Jakarta constraint violation.
+        @GetMapping("/test/constraint")
+        public String constraint() {
+
+            throw new ConstraintViolationException(Set.of());
+        }
+
+        // Endpoint that triggers a status exception with no reason text.
+        @GetMapping("/test/no-reason")
+        public String noReason() {
+
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
     }
 }

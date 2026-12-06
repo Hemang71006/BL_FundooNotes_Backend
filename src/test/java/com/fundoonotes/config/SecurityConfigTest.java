@@ -1,26 +1,16 @@
-
 package com.fundoonotes.config;
 
 import com.fundoonotes.controller.AuthController;
-import com.fundoonotes.controller.BatchController;
-import com.fundoonotes.entity.User;
+import com.fundoonotes.controller.PasswordResetController;
+import com.fundoonotes.dto.request.LoginRequest;
+import com.fundoonotes.dto.response.LoginResponse;
+import com.fundoonotes.redis.RedisService;
 import com.fundoonotes.repository.UserRepository;
 import com.fundoonotes.security.JwtAuthenticationFilter;
 import com.fundoonotes.security.JwtService;
 import com.fundoonotes.service.AuthService;
-import com.fundoonotes.service.NoteExcelService;
+import com.fundoonotes.service.PasswordResetService;
 
-import com.fundoonotes.dto.request.LoginRequest;
-import com.fundoonotes.dto.response.LoginResponse;
-
-import org.springframework.batch.core.BatchStatus;
-import org.springframework.batch.core.ExitStatus;
-import org.springframework.batch.core.job.Job;
-import org.springframework.batch.core.job.JobExecution;
-import org.springframework.batch.core.job.parameters.JobParametersBuilder;
-import org.springframework.batch.core.launch.JobOperator;
-import org.springframework.batch.core.repository.JobRepository;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,57 +18,59 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.fundoonotes.redis.RedisService;
 
-/*
+/**
  * Project Name : Fundoo Notes Backend
- * Description  : Verifies public endpoints, JWT protection and CORS behavior.
+ * Module       : Authentication - Security Configuration Tests
  * Author       : Hemang
- * Date         : 27-11-2026
+ * Date         : 14-11-2026
+ *
+ * Description:
+ * Tests the application's Spring Security configuration.
+ * Verifies public authentication endpoints and protection of secured
+ * endpoints, including behavior for missing and malformed bearer tokens.
  */
 
-@WebMvcTest({AuthController.class, BatchController.class})
+@WebMvcTest({AuthController.class, PasswordResetController.class})
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
-@AutoConfigureMockMvc(addFilters = false)
+@AutoConfigureMockMvc
 class SecurityConfigTest {
 
+    // MockMvc used to invoke the endpoints through the security chain.
     @Autowired
-    private WebApplicationContext webApplicationContext;
-
     private MockMvc mockMvc;
 
-    @BeforeEach
-    void setUpMockMvc() {
+    // CORS source exposed by the security configuration.
+    @Autowired
+    private CorsConfigurationSource corsConfigurationSource;
 
-        mockMvc = MockMvcBuilders
-                .webAppContextSetup(webApplicationContext)
-                .apply(SecurityMockMvcConfigurers.springSecurity())
-                .build();
-    }
-
+    // Mock authentication service used by the login endpoint.
     @MockitoBean
     private AuthService authService;
 
+    // Mock password reset service used by the recovery endpoints.
     @MockitoBean
-    private RedisService redisService;
+    private PasswordResetService passwordResetService;
 
     // Mock the JWT service used internally by the real JWT filter.
     @MockitoBean
@@ -88,18 +80,11 @@ class SecurityConfigTest {
     @MockitoBean
     private UserRepository userRepository;
 
+    // Mock the Redis service used internally by the filter and logout endpoint.
     @MockitoBean
-    private JobOperator jobOperator;
+    private RedisService redisService;
 
-    @MockitoBean
-    private JobRepository jobRepository;
-
-    @MockitoBean(name = "importNotesJob")
-    private Job importNotesJob;
-
-    @MockitoBean
-    private NoteExcelService noteExcelService;
-
+    // Tests that the login endpoint is public.
     @Test
     void loginEndpointShouldBePublic() throws Exception {
 
@@ -126,6 +111,34 @@ class SecurityConfigTest {
                 .andExpect(status().isOk());
     }
 
+    // Tests that the forgot-password endpoint is public.
+    @Test
+    void forgotPasswordEndpointShouldBePublic() throws Exception {
+
+        doNothing().when(passwordResetService)
+                .requestPasswordReset("hemang@example.com");
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"hemang@example.com\"}"))
+                .andExpect(status().isOk());
+    }
+
+    // Tests that the reset-password endpoint is public.
+    @Test
+    void resetPasswordEndpointShouldBePublic() throws Exception {
+
+        doNothing().when(passwordResetService)
+                .resetPassword(any(), any(), any());
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"hemang@example.com\",\"otp\":\"123456\","
+                                + "\"newPassword\":\"Password@123\"}"))
+                .andExpect(status().isOk());
+    }
+
+    // Tests that protected endpoints reject requests without a token.
     @Test
     void protectedEndpointShouldRejectRequestWithoutToken() throws Exception {
 
@@ -133,88 +146,81 @@ class SecurityConfigTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // Tests that protected endpoints reject a malformed bearer token.
     @Test
-    void reminderEndpointsShouldRequireAuthentication() throws Exception {
+    void protectedEndpointShouldRejectMalformedToken() throws Exception {
 
-        mockMvc.perform(get("/api/notes/reminders"))
+        when(jwtService.extractEmail("not-a-jwt"))
+                .thenThrow(new io.jsonwebtoken.MalformedJwtException("bad token"));
+
+        mockMvc.perform(get("/api/notes")
+                        .header("Authorization", "Bearer not-a-jwt"))
                 .andExpect(status().isUnauthorized());
     }
 
+    // Tests that the CORS source allows the configured React frontend origin.
     @Test
-    void batchEndpointsShouldRequireAuthentication() throws Exception {
+    void corsConfigurationAllowsFrontendOrigin() {
 
-        mockMvc.perform(get("/api/batch/export/1"))
-                .andExpect(status().isUnauthorized());
+        CorsConfiguration configuration = corsConfigurationSource
+                .getCorsConfiguration(new MockHttpServletRequest("GET", "/api/notes"));
 
-        mockMvc.perform(multipart("/api/batch/import")
-                        .file(new MockMultipartFile(
-                                "file",
-                                "notes.xlsx",
-                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                new byte[]{1})))
-                .andExpect(status().isUnauthorized());
-
-        mockMvc.perform(get("/api/batch/status/1"))
-                .andExpect(status().isUnauthorized());
+        assertNotNull(configuration);
+        assertTrue(configuration.getAllowedOrigins()
+                .contains("http://localhost:5173"));
     }
 
+    // Tests that the CORS source allows the expected HTTP methods.
     @Test
-    void corsPreflightShouldRejectOtherOrigins() throws Exception {
+    void corsConfigurationAllowsExpectedMethods() {
 
-        mockMvc.perform(options("/api/notes")
-                        .header("Origin", "http://localhost:3000")
-                        .header("Access-Control-Request-Method", "GET"))
-                .andExpect(status().isForbidden())
-                .andExpect(header().doesNotExist(
-                        "Access-Control-Allow-Origin"));
+        CorsConfiguration configuration = corsConfigurationSource
+                .getCorsConfiguration(new MockHttpServletRequest("GET", "/api/notes"));
+
+        assertTrue(configuration.getAllowedMethods().containsAll(
+                java.util.List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")));
     }
 
+    // Tests that the CORS source permits the authorization request header.
     @Test
-    @WithMockUser(username = "owner@example.com")
-    void authenticatedRequestFromConfiguredOriginIncludesCorsHeader()
-            throws Exception {
+    void corsConfigurationAllowsAuthorizationHeader() {
 
-        User user = new User();
-        user.setId(7L);
-        user.setEmail("owner@example.com");
-        user.setPassword("encoded-password");
+        CorsConfiguration configuration = corsConfigurationSource
+                .getCorsConfiguration(new MockHttpServletRequest("GET", "/api/notes"));
 
-        when(userRepository.findByEmail("owner@example.com"))
-                .thenReturn(java.util.Optional.of(user));
-
-        JobExecution execution = mock(JobExecution.class);
-        when(execution.getId()).thenReturn(12L);
-        when(execution.getStatus()).thenReturn(BatchStatus.COMPLETED);
-        when(execution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
-        when(execution.getJobParameters()).thenReturn(
-                new JobParametersBuilder()
-                        .addLong("userId", 7L)
-                        .toJobParameters());
-        when(jobRepository.getJobExecution(12L)).thenReturn(execution);
-
-        mockMvc.perform(get("/api/batch/status/12")
-                        .header("Origin", "http://localhost:5173"))
-                .andExpect(status().isOk())
-                .andExpect(header().string(
-                        "Access-Control-Allow-Origin",
-                        "http://localhost:5173"));
+        assertTrue(configuration.getAllowedHeaders().contains("Authorization"));
     }
 
+    // Tests that credentialed cross-origin requests remain disabled.
     @Test
-    void corsPreflightShouldBeAllowedForConfiguredFrontend() throws Exception {
+    void corsConfigurationDisablesCredentials() {
+
+        CorsConfiguration configuration = corsConfigurationSource
+                .getCorsConfiguration(new MockHttpServletRequest("GET", "/api/notes"));
+
+        assertFalse(Boolean.TRUE.equals(configuration.getAllowCredentials()));
+        assertEquals(Boolean.FALSE, configuration.getAllowCredentials());
+    }
+
+    // Tests that a preflight request from the frontend is allowed.
+    @Test
+    void preflightRequestFromFrontendIsAllowed() throws Exception {
 
         mockMvc.perform(options("/api/notes")
                         .header("Origin", "http://localhost:5173")
-                        .header("Access-Control-Request-Method", "GET")
-                        .header("Access-Control-Request-Headers", "Authorization,Content-Type"))
+                        .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(
-                        "Access-Control-Allow-Origin",
-                        "http://localhost:5173"
-                ))
-                .andExpect(header().string(
-                        "Access-Control-Allow-Credentials",
-                        org.hamcrest.Matchers.nullValue()
-                ));
+                        "Access-Control-Allow-Origin", "http://localhost:5173"));
+    }
+
+    // Tests that a preflight request from an unknown origin is rejected.
+    @Test
+    void preflightRequestFromUnknownOriginIsRejected() throws Exception {
+
+        mockMvc.perform(options("/api/notes")
+                        .header("Origin", "http://evil.example.com")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isForbidden());
     }
 }

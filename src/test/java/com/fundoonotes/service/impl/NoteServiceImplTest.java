@@ -188,7 +188,24 @@ class NoteServiceImplTest {
         NoteResponse response = noteService.trashNote(10L, email);
 
         assertTrue(response.isTrashed());
+
+        // Trashing a note must cancel its active reminders.
         verify(reminderService).cancelActiveForNote(10L, 1L);
+    }
+
+    @Test
+    void shouldRejectTrashForUnknownNote() {
+
+        when(noteRepository.findByIdAndUser_IdForUpdate(99L, 1L))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> noteService.trashNote(99L, email)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        verifyNoInteractions(reminderService);
     }
 
     @Test
@@ -215,7 +232,24 @@ class NoteServiceImplTest {
 
         noteService.deleteNote(10L, email);
 
+        // Permanently deleting a note must remove its reminders first.
         verify(reminderService).deleteForNote(10L, 1L);
         verify(noteRepository).delete(note);
+    }
+
+    @Test
+    void shouldRejectDeleteForUnknownNote() {
+
+        when(noteRepository.findByIdAndUser_IdForUpdate(99L, 1L))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> noteService.deleteNote(99L, email)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        verify(reminderService, never()).deleteForNote(anyLong(), anyLong());
+        verify(noteRepository, never()).delete(any(Note.class));
     }
 }
