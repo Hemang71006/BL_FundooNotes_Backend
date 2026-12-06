@@ -1,14 +1,14 @@
-
 package com.fundoonotes.config;
 
 import com.fundoonotes.controller.AuthController;
+import com.fundoonotes.controller.PasswordResetController;
+import com.fundoonotes.dto.request.LoginRequest;
+import com.fundoonotes.dto.response.LoginResponse;
 import com.fundoonotes.repository.UserRepository;
 import com.fundoonotes.security.JwtAuthenticationFilter;
 import com.fundoonotes.security.JwtService;
 import com.fundoonotes.service.AuthService;
-
-import com.fundoonotes.dto.request.LoginRequest;
-import com.fundoonotes.dto.response.LoginResponse;
+import com.fundoonotes.service.PasswordResetService;
 
 import org.junit.jupiter.api.Test;
 
@@ -21,6 +21,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -35,19 +36,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * Description:
  * Tests the application's Spring Security configuration.
- * Verifies public login access and protection of secured endpoints.
+ * Verifies public authentication endpoints and protection of secured
+ * endpoints, including behavior for missing and malformed bearer tokens.
  */
 
-@WebMvcTest(AuthController.class)
+@WebMvcTest({AuthController.class, PasswordResetController.class})
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 @AutoConfigureMockMvc
 class SecurityConfigTest {
 
+    // MockMvc used to invoke the endpoints through the security chain.
     @Autowired
     private MockMvc mockMvc;
 
+    // Mock authentication service used by the login endpoint.
     @MockitoBean
     private AuthService authService;
+
+    // Mock password reset service used by the recovery endpoints.
+    @MockitoBean
+    private PasswordResetService passwordResetService;
 
     // Mock the JWT service used internally by the real JWT filter.
     @MockitoBean
@@ -57,6 +65,7 @@ class SecurityConfigTest {
     @MockitoBean
     private UserRepository userRepository;
 
+    // Tests that the login endpoint is public.
     @Test
     void loginEndpointShouldBePublic() throws Exception {
 
@@ -83,10 +92,49 @@ class SecurityConfigTest {
                 .andExpect(status().isOk());
     }
 
+    // Tests that the forgot-password endpoint is public.
+    @Test
+    void forgotPasswordEndpointShouldBePublic() throws Exception {
+
+        doNothing().when(passwordResetService)
+                .requestPasswordReset("hemang@example.com");
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"hemang@example.com\"}"))
+                .andExpect(status().isOk());
+    }
+
+    // Tests that the reset-password endpoint is public.
+    @Test
+    void resetPasswordEndpointShouldBePublic() throws Exception {
+
+        doNothing().when(passwordResetService)
+                .resetPassword(any(), any());
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"abc\",\"newPassword\":\"Password@123\"}"))
+                .andExpect(status().isOk());
+    }
+
+    // Tests that protected endpoints reject requests without a token.
     @Test
     void protectedEndpointShouldRejectRequestWithoutToken() throws Exception {
 
         mockMvc.perform(get("/api/notes"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // Tests that protected endpoints reject a malformed bearer token.
+    @Test
+    void protectedEndpointShouldRejectMalformedToken() throws Exception {
+
+        when(jwtService.extractEmail("not-a-jwt"))
+                .thenThrow(new io.jsonwebtoken.MalformedJwtException("bad token"));
+
+        mockMvc.perform(get("/api/notes")
+                        .header("Authorization", "Bearer not-a-jwt"))
                 .andExpect(status().isUnauthorized());
     }
 }
