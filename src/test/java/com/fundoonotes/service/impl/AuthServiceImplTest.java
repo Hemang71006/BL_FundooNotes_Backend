@@ -134,4 +134,38 @@ class AuthServiceImplTest {
         verify(passwordEncoder, never()).matches(anyString(), anyString());
         verify(jwtService, never()).generateToken(anyString());
     }
+
+    // Tests that login rejects a null login request.
+    @Test
+    void loginWithNullRequest() {
+
+        assertThrows(
+                NullPointerException.class,
+                () -> authService.login(null)
+        );
+    }
+
+    // Tests that login normalizes email with spaces and mixed case before lookup.
+    @Test
+    void loginNormalizesEmailBeforeLookup() {
+
+        loginRequest.setEmail("  HEMANG@EXAMPLE.COM  ");
+        loginRequest.setPassword("Password@123");
+
+        when(userRepository.findByEmail("hemang@example.com"))
+                .thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(
+                "Password@123",
+                "$2a$10$hashedPassword"
+        )).thenReturn(true);
+        when(jwtService.generateToken("hemang@example.com"))
+                .thenReturn("test-jwt-token");
+
+        LoginResponse response = authService.login(loginRequest);
+
+        assertNotNull(response);
+        assertEquals("test-jwt-token", response.getToken());
+
+        verify(userRepository).findByEmail("hemang@example.com");
+    }
 }
