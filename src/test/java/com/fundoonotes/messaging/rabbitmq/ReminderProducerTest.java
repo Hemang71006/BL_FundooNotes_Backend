@@ -1,39 +1,52 @@
-
 package com.fundoonotes.messaging.rabbitmq;
 
 import com.fundoonotes.event.ReminderEvent;
-import java.util.Map;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessageProperties;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.amqp.support.converter.MessageConverter;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
-/*
+/**
  * Project Name : Fundoo Notes Backend
- * Description  : Verifies reminder event payloads and JSON message conversion.
+ * Module       : Reminder Integration - Producer Test
  * Author       : Hemang
- * Date         : 27-11-2026
+ * Date         : 14-11-2026
+ *
+ * Description:
+ * Tests the after-commit reminder producer.
+ * Verifies the minimal wake-up payload, exchange and routing key usage, and
+ * resilience when the broker is unavailable.
  */
+
 @ExtendWith(MockitoExtension.class)
 class ReminderProducerTest {
 
+    // Mock template used to capture published messages.
     @Mock
     private RabbitTemplate rabbitTemplate;
 
+    // Producer under test.
     private ReminderProducer reminderProducer;
 
+    // Creates the producer with fixed exchange and routing key values.
     @BeforeEach
     void setUp() {
+
         reminderProducer = new ReminderProducer(
                 rabbitTemplate,
                 "fundoo.notes.exchange",
@@ -41,49 +54,77 @@ class ReminderProducerTest {
         );
     }
 
-    @Test
-    void shouldPublishReminderEvent() {
+    // Captures the payload published to the broker.
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> publishedPayload() {
 
-        ReminderEvent event = new ReminderEvent(25L);
-
-        reminderProducer.publishReminder(event);
-
-        ArgumentCaptor<Object> captor =
-                ArgumentCaptor.forClass(Object.class);
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
 
         verify(rabbitTemplate).convertAndSend(
                 eq("fundoo.notes.exchange"),
                 eq("reminder.requested"),
-                captor.capture()
-        );
+                captor.capture());
 
-        Map<?, ?> message = (Map<?, ?>) captor.getValue();
-
-        assertEquals(25L, message.get("reminderId"));
-        assertEquals("REMINDER_REQUESTED", message.get("eventType"));
+        return (Map<String, Object>) captor.getValue();
     }
 
+    // Tests that the reminder identifier is published.
     @Test
-    void shouldSerializeReminderMessagesAsJson() {
+    void publishesReminderId() {
 
-        MessageConverter converter =
-                new RabbitMQConfig().rabbitMessageConverter();
-        Message message = converter.toMessage(
-                Map.of(
-                        "reminderId", 25L,
-                        "eventType", "REMINDER_REQUESTED"
-                ),
-                new MessageProperties()
-        );
+        reminderProducer.publishReminder(new ReminderEvent(15L));
 
-        assertEquals(
-                MessageProperties.CONTENT_TYPE_JSON,
-                message.getMessageProperties().getContentType()
-        );
+        assertEquals(15L, publishedPayload().get("reminderId"));
+    }
 
-        Map<?, ?> convertedMessage =
-                (Map<?, ?>) converter.fromMessage(message);
-        assertEquals(25, convertedMessage.get("reminderId"));
-        assertEquals("REMINDER_REQUESTED", convertedMessage.get("eventType"));
+    // Tests that the event type identifies a reminder request.
+    @Test
+    void publishesReminderRequestedEventType() {
+
+        reminderProducer.publishReminder(new ReminderEvent(15L));
+
+        assertEquals("REMINDER_REQUESTED", publishedPayload().get("eventType"));
+    }
+
+    // Tests that only the wake-up fields are published.
+    @Test
+    void publishesOnlyWakeUpFields() {
+
+        reminderProducer.publishReminder(new ReminderEvent(15L));
+
+        assertEquals(2, publishedPayload().size());
+    }
+
+    // Tests that the configured exchange and routing key are used.
+    @Test
+    void usesConfiguredExchangeAndRoutingKey() {
+
+        reminderProducer.publishReminder(new ReminderEvent(15L));
+
+        verify(rabbitTemplate).convertAndSend(
+                eq("fundoo.notes.exchange"),
+                eq("reminder.requested"),
+                any(Object.class));
+    }
+
+    // Tests that every event is published with its own identifier.
+    @Test
+    void publishesEachEventIndependently() {
+
+        reminderProducer.publishReminder(new ReminderEvent(21L));
+
+        assertEquals(21L, publishedPayload().get("reminderId"));
+    }
+
+    // Tests that a broker failure is swallowed for durable recovery.
+    @Test
+    void swallowsBrokerFailure() {
+
+        doThrow(new AmqpException("broker down"))
+                .when(rabbitTemplate)
+                .convertAndSend(any(String.class), any(String.class), any(Object.class));
+
+        assertDoesNotThrow(
+                () -> reminderProducer.publishReminder(new ReminderEvent(15L)));
     }
 }

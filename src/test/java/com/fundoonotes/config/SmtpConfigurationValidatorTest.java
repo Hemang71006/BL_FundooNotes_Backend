@@ -7,6 +7,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Project Name : Fundoo Notes Backend
+ * Module       : Mail Configuration - SMTP Validator Test
+ * Author       : Hemang
+ * Date         : 14-11-2026
+ *
+ * Description:
+ * Tests the Gmail SMTP safety checks performed at startup.
+ * Verifies that Gmail requires authentication, STARTTLS, and app-password
+ * credentials, while a local Mailpit host remains usable without credentials.
+ */
+
 class SmtpConfigurationValidatorTest {
 
     @Test

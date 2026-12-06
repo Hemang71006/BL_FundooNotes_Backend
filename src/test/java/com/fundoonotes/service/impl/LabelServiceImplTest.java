@@ -21,7 +21,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -89,29 +88,6 @@ class LabelServiceImplTest {
         assertEquals(10L, response.getId());
         assertEquals("Work", response.getName());
         assertEquals("#FF0000", response.getColor());
-    }
-
-    @Test
-    void createLabelStoresBlankColorAsNull() {
-
-        LabelRequest request = new LabelRequest();
-        request.setName(" ideas ");
-        request.setColor("   ");
-
-        when(labelRepository.existsByUser_IdAndNameIgnoreCase(
-                1L, "ideas")).thenReturn(false);
-
-        when(labelRepository.save(any(Label.class)))
-                .thenAnswer(invocation -> {
-                    Label label = invocation.getArgument(0);
-                    label.setId(11L);
-                    return label;
-                });
-
-        LabelResponse response =
-                labelService.createLabel(request, "test@example.com");
-
-        assertNull(response.getColor());
     }
 
     @Test

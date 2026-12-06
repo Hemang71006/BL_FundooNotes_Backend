@@ -40,11 +40,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/*
+/**
  * Project Name : Fundoo Notes Backend
- * Description  : Verifies note-list caching against real Redis and MySQL.
+ * Module       : Caching - Notes Redis Cache Integration Test
  * Author       : Hemang
- * Date         : 28-11-2026
+ * Date         : 14-11-2026
+ *
+ * Description:
+ * Verifies note caching against real Redis and MySQL.
+ * Covers list and by-id cache population, DTO restoration with timestamps,
+ * cache isolation between users, legacy-entry misses, and eviction on every
+ * note mutation.
  */
 @SpringBootTest(properties = {
         "spring.data.redis.database=15",
@@ -249,6 +255,39 @@ class NotesRedisCacheIntegrationTest {
         assertFalseCached("noteById", noteId + ":" + email);
 
         noteId = null;
+    }
+
+    @Test
+    void readingSingleNotePopulatesNoteByIdCache() throws Exception {
+
+        String token = jwtService.generateToken(email);
+
+        noteService.getNoteById(noteId, email);
+
+        awaitCached("noteById", noteId + ":" + email);
+
+        Object cachedValue = cacheManager.getCache("noteById")
+                .get(noteId + ":" + email).get();
+
+        NoteResponse cachedNote = assertInstanceOf(
+                NoteResponse.class, cachedValue);
+        assertEquals(noteId, cachedNote.getId());
+        assertEquals("Cached note", cachedNote.getTitle());
+        assertEquals("Cached description", cachedNote.getDescription());
+    }
+
+    private void awaitCached(String cacheName, Object key)
+            throws InterruptedException {
+
+        for (int attempt = 0; attempt < 40; attempt++) {
+            if (isCached(cacheName, key)) {
+                return;
+            }
+            Thread.sleep(50);
+        }
+
+        assertTrue(isCached(cacheName, key),
+                cacheName + " should be populated after reading a note");
     }
 
     private void assertGetNotes(
