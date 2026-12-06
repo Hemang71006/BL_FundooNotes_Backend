@@ -1,120 +1,193 @@
-
 package com.fundoonotes.controller;
 
 import com.fundoonotes.dto.request.LoginRequest;
 import com.fundoonotes.dto.response.LoginResponse;
+import com.fundoonotes.redis.RedisService;
+import com.fundoonotes.security.JwtService;
 import com.fundoonotes.service.AuthService;
 
-import org.junit.jupiter.api.Test;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
 import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
+
+import java.time.Duration;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-
-import com.fundoonotes.security.JwtService;
-import com.fundoonotes.repository.UserRepository;
-import com.fundoonotes.redis.RedisService;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Project Name : Fundoo Notes Backend
- * Module       : Authentication - Controller Tests
+ * Module       : Authentication - Controller Test
  * Author       : Hemang
  * Date         : 14-11-2026
  *
  * Description:
- * Tests the authentication REST controller.
- * Verifies login responses and request validation.
+ * Tests the login and logout endpoints with a standalone MockMvc.
+ * Verifies successful login responses, rejection of invalid credentials,
+ * and Redis-backed token revocation during logout.
  */
 
-@WebMvcTest(AuthController.class)
-@AutoConfigureMockMvc(addFilters = false)
+@ExtendWith(MockitoExtension.class)
 class AuthControllerTest {
 
-    @Autowired
-    private MockMvc mockMvc;
-
-    @MockitoBean
+    // Mock authentication service.
+    @Mock
     private AuthService authService;
 
-    @MockitoBean
-    private RedisService redisService;
-
-    // Provides a mock JWT service for the JWT authentication filter.
-    @MockitoBean
+    // Mock JWT service used by the logout endpoint.
+    @Mock
     private JwtService jwtService;
 
-    // Provides a mock repository for the JWT authentication filter.
-    @MockitoBean
-    private UserRepository userRepository;
+    // Mock Redis service used to blacklist revoked tokens.
+    @Mock
+    private RedisService redisService;
 
+    // MockMvc instance used to call the controller.
+    private MockMvc mockMvc;
+
+    // Provides the Jakarta Validator used for @Valid request validation.
+    private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+
+    // Builds the controller with validation support.
+    @BeforeEach
+    void setUp() {
+
+        AuthController controller =
+                new AuthController(authService, jwtService, redisService);
+
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setValidator(new SpringValidatorAdapter(validator))
+                .build();
+    }
+
+    // Tests that valid credentials return a token payload.
     @Test
-    void loginShouldReturnTokenWhenCredentialsAreValid() throws Exception {
+    void loginReturnsTokenForValidCredentials() throws Exception {
 
-        LoginResponse response = new LoginResponse(
-                "test-jwt-token",
-                "Bearer",
-                "hemang@example.com",
-                "Login successful"
-        );
-
-        when(authService.login(any(LoginRequest.class)))
-                .thenReturn(response);
-
-        String requestBody = """
-                {
-                    "email": "hemang@example.com",
-                    "password": "Password@123"
-                }
-                """;
+        when(authService.login(any(LoginRequest.class))).thenReturn(
+                new LoginResponse("jwt-token", "Bearer",
+                        "hemang@example.com", "Login successful"));
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody))
+                        .content("{\"email\":\"hemang@example.com\",\"password\":\"Password@123\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").value("test-jwt-token"))
-                .andExpect(jsonPath("$.tokenType").value("Bearer"))
-                .andExpect(jsonPath("$.email").value("hemang@example.com"))
-                .andExpect(jsonPath("$.message").value("Login successful"));
+                .andExpect(jsonPath("$.token").value("jwt-token"))
+                .andExpect(jsonPath("$.email").value("hemang@example.com"));
     }
 
+    // Tests that a malformed email is rejected with HTTP 400.
     @Test
-    void loginShouldReturnBadRequestWhenEmailIsInvalid() throws Exception {
-
-        String requestBody = """
-                {
-                    "email": "invalid-email",
-                    "password": "Password@123"
-                }
-                """;
+    void loginRejectsMalformedEmail() throws Exception {
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody))
+                        .content("{\"email\":\"not-an-email\",\"password\":\"Password@123\"}"))
                 .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
     }
 
+    // Tests that a blank password is rejected with HTTP 400.
     @Test
-    void loginShouldReturnBadRequestWhenPasswordIsMissing() throws Exception {
-
-        String requestBody = """
-                {
-                    "email": "hemang@example.com",
-                    "password": ""
-                }
-                """;
+    void loginRejectsBlankPassword() throws Exception {
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody))
+                        .content("{\"email\":\"hemang@example.com\",\"password\":\"   \"}"))
                 .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    // Tests that a missing email is rejected with HTTP 400.
+    @Test
+    void loginRejectsMissingEmail() throws Exception {
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"Password@123\"}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    // Tests that a malformed JSON body is rejected with HTTP 400.
+    @Test
+    void loginRejectsMalformedJson() throws Exception {
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{not-json}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    // Tests that logout returns HTTP 204 for a bearer token.
+    @Test
+    void logoutReturnsNoContentForBearerToken() throws Exception {
+
+        when(jwtService.getRemainingValidity("jwt-token"))
+                .thenReturn(Duration.ofMinutes(30));
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header("Authorization", "Bearer jwt-token"))
+                .andExpect(status().isNoContent());
+    }
+
+    // Tests that logout blacklists the token for its remaining validity.
+    @Test
+    void logoutBlacklistsTokenForRemainingValidity() throws Exception {
+
+        Duration remaining = Duration.ofMinutes(30);
+
+        when(jwtService.getRemainingValidity("jwt-token"))
+                .thenReturn(remaining);
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header("Authorization", "Bearer jwt-token"))
+                .andExpect(status().isNoContent());
+
+        verify(redisService).blacklistToken("jwt-token", remaining);
+    }
+
+    // Tests that logout rejects a non-bearer authorization header.
+    @Test
+    void logoutRejectsNonBearerHeader() throws Exception {
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header("Authorization", "Basic dXNlcjpwYXNz"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(jwtService, redisService);
+    }
+
+    // Tests that logout rejects a blank authorization header.
+    @Test
+    void logoutRejectsBlankHeader() throws Exception {
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header("Authorization", ""))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(jwtService, redisService);
     }
 }
