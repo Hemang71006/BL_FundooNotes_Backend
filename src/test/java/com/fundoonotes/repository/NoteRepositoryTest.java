@@ -220,4 +220,37 @@ class NoteRepositoryTest {
         assertTrue(results.get(0).isTrashed());
     }
 
+    // Tests the unqualified note lookup used by the Excel export feature.
+    @Test
+    void shouldFindAllNotesOfUserForExcelExport() {
+
+        Note activeNote = new Note();
+        activeNote.setTitle("Export active");
+        activeNote.setUser(user);
+        noteRepository.save(activeNote);
+
+        Note archivedNote = new Note();
+        archivedNote.setTitle("Export archived");
+        archivedNote.setArchived(true);
+        archivedNote.setUser(user);
+        noteRepository.save(archivedNote);
+
+        List<Note> notes = noteRepository.findAllByUser_Id(user.getId());
+
+        // Every note of the user is exported regardless of its status.
+        assertEquals(2, notes.size());
+        assertTrue(notes.stream().anyMatch(note ->
+                note.getTitle().equals("Export active")));
+        assertTrue(notes.stream().anyMatch(note ->
+                note.getTitle().equals("Export archived")));
+    }
+
+    // Tests that the export lookup returns an empty list for an unknown user.
+    @Test
+    void shouldReturnEmptyListForUnknownUserExport() {
+
+        assertTrue(
+                noteRepository.findAllByUser_Id(user.getId() + 100).isEmpty());
+    }
+
 }

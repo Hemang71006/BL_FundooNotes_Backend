@@ -19,7 +19,18 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
-// Tests Redis service methods using mocked Redis operations.
+/**
+ * Project Name : Fundoo Notes Backend
+ * Module       : Redis Integration - Service Test
+ * Author       : Hemang
+ * Date         : 14-11-2026
+ *
+ * Description:
+ * Tests Redis service methods using mocked Redis operations.
+ * Verifies key prefixes, expiry handling, hashed blacklist keys, and safe
+ * behavior for zero or negative blacklist durations.
+ */
+
 @ExtendWith(MockitoExtension.class)
 class RedisServiceTest {
 
