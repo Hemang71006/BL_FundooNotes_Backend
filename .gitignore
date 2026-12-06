@@ -35,3 +35,7 @@ build/
 # Application logs
 logs/
 *.log
+# Environment files
+.env
+.env.*
+!.env.example
