@@ -9,6 +9,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -72,5 +74,29 @@ class UserRepositoryTest {
 
         // Verify that an unknown email does not exist.
         assertFalse(userRepository.existsByEmail("unknown@example.com"));
+    }
+
+    // Tests that the repository finds a saved user by email.
+    @Test
+    void findByEmailReturnsExistingUser() {
+
+        User user = new User();
+        user.setFirstName("Hemang");
+        user.setLastName("Shah");
+        user.setEmail("hemang@example.com");
+        user.setPassword("encoded-password");
+        userRepository.save(user);
+
+        Optional<User> found = userRepository.findByEmail("hemang@example.com");
+
+        assertTrue(found.isPresent());
+        assertEquals("hemang@example.com", found.get().getEmail());
+    }
+
+    // Tests that findByEmail returns empty for an unknown email.
+    @Test
+    void findByEmailReturnsEmptyForUnknownEmail() {
+
+        assertTrue(userRepository.findByEmail("unknown@example.com").isEmpty());
     }
 }

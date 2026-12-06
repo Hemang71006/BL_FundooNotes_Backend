@@ -21,6 +21,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * Project Name : Fundoo Notes Backend
+ * Module       : Account Email Verification - Controller Test
+ * Author       : Hemang
+ * Date         : 14-11-2026
+ *
+ * Description:
+ * Tests the public verification and resend endpoints with a web slice.
+ * Verifies successful delegation to the service, generic success messages,
+ * and rejection of blank or malformed request payloads.
+ */
+
 @WebMvcTest(EmailVerificationController.class)
 class EmailVerificationControllerTest {
 
@@ -96,6 +108,26 @@ class EmailVerificationControllerTest {
         mockMvc.perform(post("/api/auth/resend-verification-email")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    // Tests that a verify request without a token body is rejected.
+    @Test
+    void verifyEmailRejectsMissingTokenBody() throws Exception {
+
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    // Tests that a resend request with a blank email is rejected.
+    @Test
+    void resendRejectsBlankEmail() throws Exception {
+
+        mockMvc.perform(post("/api/auth/resend-verification-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"   \"}"))
                 .andExpect(status().isBadRequest());
     }
 }

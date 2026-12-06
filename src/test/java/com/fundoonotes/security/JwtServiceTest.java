@@ -93,4 +93,42 @@ class JwtServiceTest {
                 () -> jwtService.extractEmail(invalidToken)
         );
     }
+
+    @Test
+    void getRemainingValidityShouldBePositiveForFreshToken() {
+
+        String token = jwtService.generateToken("hemang@example.com");
+
+        assertTrue(jwtService.getRemainingValidity(token).toMillis() > 0);
+    }
+
+    @Test
+    void getRemainingValidityShouldNotExceedConfiguredExpiration() {
+
+        String token = jwtService.generateToken("hemang@example.com");
+
+        assertTrue(
+                jwtService.getRemainingValidity(token).toMillis() <= 60000L);
+    }
+
+    @Test
+    void getRemainingValidityShouldRejectExpiredToken() {
+
+        // A negative expiration produces an already expired token.
+        ReflectionTestUtils.setField(jwtService, "jwtExpiration", -60000L);
+
+        String token = jwtService.generateToken("hemang@example.com");
+
+        assertThrows(
+                JwtException.class,
+                () -> jwtService.getRemainingValidity(token));
+    }
+
+    @Test
+    void getRemainingValidityShouldRejectInvalidToken() {
+
+        assertThrows(
+                JwtException.class,
+                () -> jwtService.getRemainingValidity("not-a-jwt"));
+    }
 }
