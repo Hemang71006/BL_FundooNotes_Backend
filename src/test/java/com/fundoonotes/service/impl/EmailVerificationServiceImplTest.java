@@ -28,6 +28,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
+/**
+ * Project Name : Fundoo Notes Backend
+ * Module       : Account Email Verification - Service Test
+ * Author       : Hemang
+ * Date         : 14-11-2026
+ *
+ * Description:
+ * Tests verification-token creation, hashing, delivery, and consumption.
+ * Verifies that raw tokens never reach storage, that expired or reused tokens
+ * are rejected, and that resend requests are rate limited and non-enumerable.
+ */
+
 @ExtendWith(MockitoExtension.class)
 class EmailVerificationServiceImplTest {
 

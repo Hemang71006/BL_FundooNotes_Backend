@@ -28,6 +28,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+/**
+ * Project Name : Fundoo Notes Backend
+ * Module       : Password Recovery - Rate Limit Service Test
+ * Author       : Hemang
+ * Date         : 14-11-2026
+ *
+ * Description:
+ * Tests the per-email and per-IP fixed-window throttling for password resets.
+ * Verifies boundary behaviour, hashed subjects, unreliable-IP handling, and
+ * fail-closed behaviour when Redis is unavailable.
+ */
+
 @ExtendWith(MockitoExtension.class)
 class PasswordResetRateLimitServiceImplTest {
 

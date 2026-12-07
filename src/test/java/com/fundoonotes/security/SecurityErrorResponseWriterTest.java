@@ -1,4 +1,3 @@
-
 package com.fundoonotes.security;
 
 import org.junit.jupiter.api.Test;
@@ -14,18 +13,28 @@ import tools.jackson.databind.JsonNode;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/*
+/**
  * Project Name : Fundoo Notes Backend
- * Description  : Verifies standard API error bodies for security failures.
+ * Module       : Security - Standard Error Response Test
  * Author       : Hemang
- * Date         : 28-11-2026
+ * Date         : 14-11-2026
+ *
+ * Description:
+ * Verifies that security failures are rendered with the same JSON error body
+ * as the global exception handler. Confirms the HTTP status, fixed public
+ * message, request path, JSON content type, and that sensitive exception
+ * details are never leaked to the client.
  */
+
 class SecurityErrorResponseWriterTest {
 
     private final ObjectMapper objectMapper =
             JsonMapper.builder().findAndAddModules().build();
 
+    // Tests the standard 401 body written for an unauthenticated request.
     @Test
     void authenticationEntryPointShouldWriteStandardUnauthorizedBody()
             throws Exception {
@@ -54,6 +63,7 @@ class SecurityErrorResponseWriterTest {
         assertFalse(response.getContentAsString().contains("sensitive-detail"));
     }
 
+    // Tests the standard 403 body written for an access-denied request.
     @Test
     void accessDeniedHandlerShouldWriteStandardForbiddenBody()
             throws Exception {
@@ -80,5 +90,58 @@ class SecurityErrorResponseWriterTest {
         assertEquals("/api/admin", body.get("path").asText());
         assertEquals(0, body.get("validationErrors").size());
         assertFalse(response.getContentAsString().contains("sensitive-detail"));
+    }
+
+    // Tests that the 401 response is serialized as JSON with UTF-8 encoding.
+    @Test
+    void authenticationEntryPointShouldUseJsonContentType()
+            throws Exception {
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        SecurityErrorResponseWriter.authenticationEntryPoint(objectMapper)
+                .commence(
+                        new MockHttpServletRequest(),
+                        response,
+                        new BadCredentialsException("ignored")
+                );
+
+        assertTrue(response.getContentType().contains("application/json"));
+        assertEquals("UTF-8", response.getCharacterEncoding());
+    }
+
+    // Tests that the 403 response is serialized as JSON with UTF-8 encoding.
+    @Test
+    void accessDeniedHandlerShouldUseJsonContentType() throws Exception {
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        SecurityErrorResponseWriter.accessDeniedHandler(objectMapper)
+                .handle(
+                        new MockHttpServletRequest(),
+                        response,
+                        new AccessDeniedException("ignored")
+                );
+
+        assertTrue(response.getContentType().contains("application/json"));
+        assertEquals("UTF-8", response.getCharacterEncoding());
+    }
+
+    // Tests that the entry point factory rejects a null object mapper.
+    @Test
+    void authenticationEntryPointShouldRejectNullMapper() {
+
+        assertThrows(NullPointerException.class,
+                () -> SecurityErrorResponseWriter
+                        .authenticationEntryPoint(null));
+    }
+
+    // Tests that the low-level writer rejects a null response.
+    @Test
+    void writeShouldRejectNullResponse() {
+
+        assertThrows(NullPointerException.class,
+                () -> SecurityErrorResponseWriter.write(
+                        objectMapper, null, 401, "Unauthorized", "/api"));
     }
 }

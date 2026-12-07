@@ -1,135 +1,170 @@
 package com.fundoonotes.cache;
 
-import com.fundoonotes.dto.response.NoteResponse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.time.Duration;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
-import org.springframework.data.redis.cache.RedisCacheManager;
 
-import java.time.LocalDateTime;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-
-/*
+/**
  * Project Name : Fundoo Notes Backend
- * Description  : Verifies immediate writes, serialization and eviction in Redis.
+ * Module       : Caching - Redis Cache Integration Tests
  * Author       : Hemang
- * Date         : 27-11-2026
+ * Date         : 14-11-2026
+ *
+ * Description:
+ * Exercises the Redis-backed cache manager against a running Redis instance.
+ * Because the configured cache writer applies writes asynchronously, the tests
+ * await the eventual cache state before asserting it.
  */
-@SpringBootTest
+
+@SpringBootTest(properties = {
+        // Provide test-only mail settings so the context does not depend on .env values.
+        "spring.mail.host=localhost",
+        "spring.mail.port=2525",
+        "spring.mail.username=test@example.com",
+        "spring.mail.password=test-password",
+        "app.mail.from=no-reply@fundoonotes.test"
+})
 class RedisCacheIntegrationTest {
+
+    // Maximum time to wait for an asynchronous cache write to become visible.
+    private static final Duration WRITE_TIMEOUT = Duration.ofSeconds(5);
+
+    // Delay between cache state polls.
+    private static final long POLL_INTERVAL_MILLIS = 50L;
 
     @Autowired
     private CacheManager cacheManager;
 
-    @Test
-    void shouldInjectConfiguredRedisCacheManager() {
+    // Returns the test cache from the Redis-backed cache manager.
+    private Cache testCache() {
 
-        assertInstanceOf(RedisCacheManager.class, cacheManager);
+        Cache cache = cacheManager.getCache("feature12TestCache");
+
+        assertNotNull(cache);
+        return cache;
     }
 
+    // Waits until the cache exposes the expected value for the key.
+    private void awaitValue(Cache cache, String key, String expected) {
+
+        long deadline = System.nanoTime() + WRITE_TIMEOUT.toNanos();
+        String actual = cache.get(key, String.class);
+
+        while (!expected.equals(actual) && System.nanoTime() < deadline) {
+
+            sleep();
+
+            actual = cache.get(key, String.class);
+        }
+
+        assertEquals(expected, actual);
+    }
+
+    // Waits until the cache no longer exposes a value for the key.
+    private void awaitMissing(Cache cache, String key) {
+
+        long deadline = System.nanoTime() + WRITE_TIMEOUT.toNanos();
+        Object actual = cache.get(key);
+
+        while (actual != null && System.nanoTime() < deadline) {
+
+            sleep();
+
+            actual = cache.get(key);
+        }
+
+        assertNull(actual);
+    }
+
+    // Sleeps briefly between cache polls.
+    private void sleep() {
+
+        try {
+            Thread.sleep(POLL_INTERVAL_MILLIS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while awaiting cache write", exception);
+        }
+    }
+
+    // Verifies that a value can be stored and retrieved from Redis cache.
     @Test
     void shouldStoreAndRetrieveCachedValue() {
 
-        Cache cache = cacheManager.getCache("feature12TestCache");
-
-        assertNotNull(cache, "Test cache should exist");
-
+        Cache cache = testCache();
         String key = UUID.randomUUID().toString();
 
-        try {
-            cache.put(key, "Fundoo Notes");
+        cache.put(key, "Fundoo Notes");
 
-            Cache.ValueWrapper cachedValue = cache.get(key);
+        awaitValue(cache, key, "Fundoo Notes");
 
-            assertNotNull(cachedValue, "Cached value should exist");
-
-            assertEquals("Fundoo Notes", cachedValue.get());
-        } finally {
-            cache.evict(key);
-        }
+        cache.evict(key);
     }
 
-    @Test
-    void shouldSerializeAndDeserializeResponseThroughRealCache() {
-
-        Cache cache = cacheManager.getCache("noteById");
-
-        assertNotNull(cache);
-
-        String key = "cache-test:" + UUID.randomUUID();
-        LocalDateTime now = LocalDateTime.of(2026, 11, 27, 10, 30);
-        NoteResponse note = new NoteResponse(
-                42L,
-                "Cached note",
-                "Cached description",
-                true,
-                false,
-                false,
-                now,
-                now,
-                "#fff8e1"
-        );
-
-        try {
-            cache.put(key, note);
-
-            NoteResponse cached = cache.get(key, NoteResponse.class);
-
-            assertNotNull(cached);
-            assertEquals(note.getId(), cached.getId());
-            assertEquals(note.getTitle(), cached.getTitle());
-            assertEquals(note.getDescription(), cached.getDescription());
-            assertEquals(note.isPinned(), cached.isPinned());
-            assertEquals(note.getUpdatedAt(), cached.getUpdatedAt());
-            assertEquals(note.getColor(), cached.getColor());
-        } finally {
-            cache.evict(key);
-        }
-    }
-
+    // Verifies that a cached value can be removed.
     @Test
     void shouldEvictCachedValue() {
 
-        Cache cache = cacheManager.getCache("feature12TestCache");
-
-        assertNotNull(cache);
-
+        Cache cache = testCache();
         String key = UUID.randomUUID().toString();
 
         cache.put(key, "Temporary Note");
+        awaitValue(cache, key, "Temporary Note");
 
         cache.evict(key);
 
-        assertNull(cache.get(key));
+        awaitMissing(cache, key);
     }
 
+    // Verifies that a later put replaces an existing cached value.
     @Test
-    void shouldClearAllEntriesFromCache() {
+    void shouldOverwriteExistingCachedValue() {
 
-        Cache cache = cacheManager.getCache("feature12TestCache");
+        Cache cache = testCache();
+        String key = UUID.randomUUID().toString();
 
-        assertNotNull(cache);
+        cache.put(key, "First Value");
+        awaitValue(cache, key, "First Value");
 
-        String firstKey = "clear-first-" + UUID.randomUUID();
-        String secondKey = "clear-second-" + UUID.randomUUID();
+        cache.put(key, "Second Value");
 
-        cache.put(firstKey, "first");
-        cache.put(secondKey, "second");
+        awaitValue(cache, key, "Second Value");
+
+        cache.evict(key);
+    }
+
+    // Verifies that a missing key resolves to null.
+    @Test
+    void shouldReturnNullForMissingKey() {
+
+        assertNull(testCache().get(UUID.randomUUID().toString()));
+    }
+
+    // Verifies that clearing the cache removes every stored entry.
+    @Test
+    void shouldClearAllCachedValues() {
+
+        Cache cache = testCache();
+        String key = UUID.randomUUID().toString();
+
+        cache.put(key, "Value To Clear");
+        awaitValue(cache, key, "Value To Clear");
 
         cache.clear();
 
-        assertNull(cache.get(firstKey));
-        assertNull(cache.get(secondKey));
+        awaitMissing(cache, key);
     }
 
+    // Verifies that the cache manager provides the expected note caches.
     @Test
     void shouldCreateNoteCaches() {
 

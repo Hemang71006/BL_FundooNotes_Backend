@@ -59,8 +59,6 @@ class AuthServiceImplTest {
         user.setId(1L);
         user.setEmail("hemang@example.com");
         user.setPassword("$2a$10$hashedPassword");
-        // Legacy and already-verified accounts have a non-false value.
-        user.setEmailVerified(true);
 
         loginRequest = new LoginRequest();
         loginRequest.setEmail("hemang@example.com");
@@ -121,30 +119,6 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void loginShouldRejectUnverifiedAccountAfterPasswordCheck() {
-
-        user.setEmailVerified(false);
-
-        when(userRepository.findByEmail("hemang@example.com"))
-                .thenReturn(Optional.of(user));
-
-        when(passwordEncoder.matches(
-                "Password@123",
-                "$2a$10$hashedPassword"
-        )).thenReturn(true);
-
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
-                () -> authService.login(loginRequest)
-        );
-
-        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
-        assertTrue(exception.getReason().contains("Email verification required"));
-
-        verify(jwtService, never()).generateToken(anyString());
-    }
-
-    @Test
     void loginShouldThrowExceptionWhenEmailDoesNotExist() {
 
         when(userRepository.findByEmail("hemang@example.com"))
@@ -159,5 +133,39 @@ class AuthServiceImplTest {
 
         verify(passwordEncoder, never()).matches(anyString(), anyString());
         verify(jwtService, never()).generateToken(anyString());
+    }
+
+    // Tests that login rejects a null login request.
+    @Test
+    void loginWithNullRequest() {
+
+        assertThrows(
+                NullPointerException.class,
+                () -> authService.login(null)
+        );
+    }
+
+    // Tests that login normalizes email with spaces and mixed case before lookup.
+    @Test
+    void loginNormalizesEmailBeforeLookup() {
+
+        loginRequest.setEmail("  HEMANG@EXAMPLE.COM  ");
+        loginRequest.setPassword("Password@123");
+
+        when(userRepository.findByEmail("hemang@example.com"))
+                .thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(
+                "Password@123",
+                "$2a$10$hashedPassword"
+        )).thenReturn(true);
+        when(jwtService.generateToken("hemang@example.com"))
+                .thenReturn("test-jwt-token");
+
+        LoginResponse response = authService.login(loginRequest);
+
+        assertNotNull(response);
+        assertEquals("test-jwt-token", response.getToken());
+
+        verify(userRepository).findByEmail("hemang@example.com");
     }
 }

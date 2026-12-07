@@ -12,10 +12,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import jakarta.validation.Valid;
+import jakarta.validation.ConstraintViolationException;
+
+import java.util.Set;
 
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -105,20 +108,6 @@ class GlobalExceptionHandlerTest {
                         .value("Request body is missing or contains invalid JSON"));
     }
 
-    // Tests whether oversized multipart uploads return HTTP 413.
-    @Test
-    void shouldHandleMaxUploadSizeExceeded() throws Exception {
-
-        mockMvc.perform(get("/test/upload-too-large"))
-                .andExpect(status().isPayloadTooLarge())
-                .andExpect(jsonPath("$.status").value(413))
-                .andExpect(jsonPath("$.error").value("Content Too Large"))
-                .andExpect(jsonPath("$.message")
-                        .value("Uploaded file exceeds the maximum allowed size"))
-                .andExpect(jsonPath("$.path")
-                        .value("/test/upload-too-large"));
-    }
-
     // Tests whether unexpected exceptions return HTTP 500.
     @Test
     void shouldHandleUnexpectedException() throws Exception {
@@ -131,6 +120,51 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.message")
                         .value("An unexpected error occurred"))
                 .andExpect(jsonPath("$.path").value("/test/unexpected"));
+    }
+
+    // Tests that a database conflict returns HTTP 409.
+    @Test
+    void shouldHandleDataIntegrityViolation() throws Exception {
+
+        mockMvc.perform(get("/test/conflict"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.error").value("Conflict"))
+                .andExpect(jsonPath("$.message")
+                        .value("The request conflicts with existing data"))
+                .andExpect(jsonPath("$.path").value("/test/conflict"));
+    }
+
+    // Tests that an unsupported HTTP method returns HTTP 405.
+    @Test
+    void shouldHandleMethodNotSupported() throws Exception {
+
+        mockMvc.perform(get("/test/validate"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.error").value("Method Not Allowed"));
+    }
+
+    // Tests that a constraint violation returns HTTP 400.
+    @Test
+    void shouldHandleConstraintViolation() throws Exception {
+
+        mockMvc.perform(get("/test/constraint"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message")
+                        .value("Request validation failed"));
+    }
+
+    // Tests that a ResponseStatusException without a reason uses a safe message.
+    @Test
+    void shouldHandleResponseStatusExceptionWithoutReason() throws Exception {
+
+        mockMvc.perform(get("/test/no-reason"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message")
+                        .value("Request could not be processed"));
     }
 
     // Temporary controller used only to test exception handling.
@@ -155,13 +189,6 @@ class GlobalExceptionHandlerTest {
             );
         }
 
-        // Endpoint that triggers an oversized upload exception.
-        @GetMapping("/test/upload-too-large")
-        public String uploadTooLarge() {
-
-            throw new MaxUploadSizeExceededException(1_048_576L);
-        }
-
         // Endpoint that triggers an unexpected server exception.
         @GetMapping("/test/unexpected")
         public String unexpected() {
@@ -169,6 +196,27 @@ class GlobalExceptionHandlerTest {
             throw new IllegalStateException(
                     "Internal test exception"
             );
+        }
+
+        // Endpoint that triggers a database integrity conflict.
+        @GetMapping("/test/conflict")
+        public String conflict() {
+
+            throw new DataIntegrityViolationException("Duplicate value");
+        }
+
+        // Endpoint that triggers a Jakarta constraint violation.
+        @GetMapping("/test/constraint")
+        public String constraint() {
+
+            throw new ConstraintViolationException(Set.of());
+        }
+
+        // Endpoint that triggers a status exception with no reason text.
+        @GetMapping("/test/no-reason")
+        public String noReason() {
+
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
     }
 }

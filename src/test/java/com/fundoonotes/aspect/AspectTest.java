@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
  * Project Name : Fundoo Notes Backend
  * Description  : Verifies logging and timing advice preserve method behavior.
  * Author       : Hemang
- * Date         : 27-11-2026
+ * Date         : 14-11-2026
  */
 class AspectTest {
 
@@ -81,6 +81,34 @@ class AspectTest {
         );
 
         assertEquals(failure, thrown);
+        verify(joinPoint).proceed();
+    }
+
+    // Tests that the logging pointcut declaration can be invoked safely.
+    @Test
+    void applicationPointcutCanBeInvoked() {
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                () -> new LoggingAspect().applicationMethods());
+    }
+
+    // Tests that the performance advice preserves a null result.
+    @Test
+    void performanceAdviceReturnsNullResult() throws Throwable {
+
+        ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);
+        Signature signature = mock(Signature.class);
+
+        when(joinPoint.getSignature()).thenReturn(signature);
+        when(signature.getDeclaringTypeName())
+                .thenReturn("com.fundoonotes.service.TestService");
+        when(signature.getName()).thenReturn("nullMethod");
+        when(joinPoint.proceed()).thenReturn(null);
+
+        Object result = new PerformanceAspect()
+                .measureExecutionTime(joinPoint);
+
+        org.junit.jupiter.api.Assertions.assertNull(result);
         verify(joinPoint).proceed();
     }
 }
