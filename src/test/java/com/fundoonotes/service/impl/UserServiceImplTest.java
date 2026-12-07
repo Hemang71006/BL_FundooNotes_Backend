@@ -11,6 +11,7 @@ import com.fundoonotes.service.EmailVerificationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -88,7 +89,6 @@ class UserServiceImplTest {
         assertEquals("Hemang", response.getFirstName());
         assertEquals("Shah", response.getLastName());
         assertEquals("hemang@example.com", response.getEmail());
-        assertFalse(response.isEmailVerified());
 
         verify(passwordEncoder).encode("MyPassword123");
 
@@ -97,8 +97,6 @@ class UserServiceImplTest {
         verify(eventPublisher).publishEvent(
                 any(UserRegisteredEvent.class)
         );
-
-        verify(emailVerificationService).sendVerificationEmail(any(User.class));
     }
 
     @Test
@@ -124,8 +122,6 @@ class UserServiceImplTest {
         verify(eventPublisher, never()).publishEvent(
                 any(UserRegisteredEvent.class)
         );
-
-        verify(emailVerificationService, never()).sendVerificationEmail(any(User.class));
     }
 
     @Test
@@ -161,5 +157,163 @@ class UserServiceImplTest {
         verify(eventPublisher).publishEvent(
                 any(UserRegisteredEvent.class)
         );
+    }
+
+    // Tests that the published event carries the saved user id and timestamp.
+    @Test
+    void registerUserPublishesEventWithSavedUserDetails() {
+
+        RegisterRequest request = new RegisterRequest();
+
+        request.setFirstName("Hemang");
+        request.setLastName("Shah");
+        request.setEmail("hemang@example.com");
+        request.setPassword("MyPassword123");
+
+        LocalDateTime createdAt = LocalDateTime.of(2026, 11, 14, 10, 30);
+
+        when(userRepository.existsByEmail("hemang@example.com"))
+                .thenReturn(false);
+
+        when(passwordEncoder.encode("MyPassword123"))
+                .thenReturn("encoded-password");
+
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+
+            User user = invocation.getArgument(0);
+
+            user.setId(7L);
+            user.setCreatedAt(createdAt);
+
+            return user;
+        });
+
+        userService.registerUser(request);
+
+        ArgumentCaptor<UserRegisteredEvent> captor =
+                ArgumentCaptor.forClass(UserRegisteredEvent.class);
+
+        verify(eventPublisher).publishEvent(captor.capture());
+
+        UserRegisteredEvent event = captor.getValue();
+
+        assertEquals(7L, event.userId());
+        assertEquals(createdAt, event.registeredAt());
+    }
+
+    // Tests that first and last names are trimmed before saving.
+    @Test
+    void registerUserTrimsNames() {
+
+        RegisterRequest request = new RegisterRequest();
+
+        request.setFirstName("  Hemang  ");
+        request.setLastName("  Shah  ");
+        request.setEmail("hemang@example.com");
+        request.setPassword("MyPassword123");
+
+        when(userRepository.existsByEmail("hemang@example.com"))
+                .thenReturn(false);
+
+        when(passwordEncoder.encode("MyPassword123"))
+                .thenReturn("encoded-password");
+
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+
+            User user = invocation.getArgument(0);
+
+            user.setId(3L);
+            user.setCreatedAt(LocalDateTime.now());
+
+            return user;
+        });
+
+        UserResponse response = userService.registerUser(request);
+
+        assertEquals("Hemang", response.getFirstName());
+        assertEquals("Shah", response.getLastName());
+    }
+
+    // Tests that the raw password is encoded before it is stored.
+    @Test
+    void registerUserStoresEncodedPassword() {
+
+        RegisterRequest request = new RegisterRequest();
+
+        request.setFirstName("Hemang");
+        request.setLastName("Shah");
+        request.setEmail("hemang@example.com");
+        request.setPassword("MyPassword123");
+
+        when(userRepository.existsByEmail("hemang@example.com"))
+                .thenReturn(false);
+
+        when(passwordEncoder.encode("MyPassword123"))
+                .thenReturn("encoded-password");
+
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+
+            User user = invocation.getArgument(0);
+
+            user.setId(4L);
+            user.setCreatedAt(LocalDateTime.now());
+
+            return user;
+        });
+
+        userService.registerUser(request);
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+
+        verify(userRepository).save(captor.capture());
+
+        assertEquals("encoded-password", captor.getValue().getPassword());
+        assertNotEquals("MyPassword123", captor.getValue().getPassword());
+    }
+
+    // Tests that a new account starts unverified and receives a verification link.
+    @Test
+    void registerUserStartsEmailVerification() {
+
+        RegisterRequest request = new RegisterRequest();
+        request.setFirstName("Hemang");
+        request.setLastName("Shah");
+        request.setEmail("hemang@example.com");
+        request.setPassword("MyPassword123");
+
+        when(userRepository.existsByEmail("hemang@example.com"))
+                .thenReturn(false);
+        when(passwordEncoder.encode("MyPassword123"))
+                .thenReturn("encoded-password");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User user = invocation.getArgument(0);
+            user.setId(9L);
+            user.setCreatedAt(LocalDateTime.now());
+            return user;
+        });
+
+        UserResponse response = userService.registerUser(request);
+
+        assertFalse(response.isEmailVerified());
+        verify(emailVerificationService).sendVerificationEmail(any(User.class));
+    }
+
+    // Tests that the verification email is not sent for a duplicate account.
+    @Test
+    void duplicateRegistrationSkipsVerificationEmail() {
+
+        RegisterRequest request = new RegisterRequest();
+        request.setFirstName("Hemang");
+        request.setLastName("Shah");
+        request.setEmail("hemang@example.com");
+        request.setPassword("MyPassword123");
+
+        when(userRepository.existsByEmail("hemang@example.com"))
+                .thenReturn(true);
+
+        assertThrows(ResponseStatusException.class,
+                () -> userService.registerUser(request));
+
+        verifyNoInteractions(emailVerificationService);
     }
 }

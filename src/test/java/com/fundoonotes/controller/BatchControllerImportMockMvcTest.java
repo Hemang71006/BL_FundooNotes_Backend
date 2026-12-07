@@ -51,6 +51,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * Project Name : Fundoo Notes Backend
+ * Module       : Spring Batch Excel - Upload Slice Test
+ * Author       : Hemang
+ * Date         : 14-11-2026
+ *
+ * Description:
+ * Tests the Excel import endpoint through the MVC slice with real multipart
+ * parsing and XLSX validation. Verifies missing/empty/non-Excel uploads,
+ * malformed workbook containers, and a successful job launch.
+ */
+
 @WebMvcTest(BatchController.class)
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class, ExcelUploadValidator.class})
 @AutoConfigureMockMvc(addFilters = false)
